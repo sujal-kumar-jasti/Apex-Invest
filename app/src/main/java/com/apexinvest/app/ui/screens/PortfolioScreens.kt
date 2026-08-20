@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -137,7 +140,19 @@ fun PortfolioScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(meshBrush)) {
+    // Check if banner is visible
+    val uiMessage by portfolioViewModel.uiMessage.collectAsStateWithLifecycle()
+    val isTopBannerVisible = !isConnected || uiMessage != null
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(meshBrush)
+            .then(
+                if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                else Modifier
+            )
+    ) {
         Column(modifier = Modifier.fillMaxSize()) {
 
             // Stats
@@ -216,7 +231,8 @@ fun PortfolioScreen(
             ModalBottomSheet(
                 onDismissRequest = { showTradeSheet = false; searchQuery = "" },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
             ) {
                 TradeEntrySheet(
                     onDismiss = { showTradeSheet = false },

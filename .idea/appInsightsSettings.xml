@@ -23,10 +23,10 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="com.apexinvest.app" />
-                  <option name="mobileSdkAppId" value="1:680800719517:android:642a40a954fc856e193a74" />
-                  <option name="projectId" value="apex-invest-stock-app" />
-                  <option name="projectNumber" value="680800719517" />
+                  <option name="appId" value="PLACEHOLDER" />
+                  <option name="mobileSdkAppId" value="" />
+                  <option name="projectId" value="" />
+                  <option name="projectNumber" value="" />
                 </ConnectionSetting>
               </option>
               <option name="signal" value="SIGNAL_UNSPECIFIED" />

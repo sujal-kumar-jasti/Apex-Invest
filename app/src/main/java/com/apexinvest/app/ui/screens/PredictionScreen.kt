@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,12 +32,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
@@ -66,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apexinvest.app.api.models.DeepAnalysisResponse
 import com.apexinvest.app.ui.components.CommonScreenHeader
 import com.apexinvest.app.ui.components.CommonSearchOverlay
@@ -75,6 +81,7 @@ import com.apexinvest.app.ui.components.StatCard
 import com.apexinvest.app.ui.components.glassCard
 import com.apexinvest.app.ui.theme.BrandPurple
 import com.apexinvest.app.ui.theme.LocalAppColors
+import com.apexinvest.app.util.AppAction
 import com.apexinvest.app.viewmodel.AnalysisState
 import com.apexinvest.app.viewmodel.PortfolioHealthState
 import com.apexinvest.app.viewmodel.PortfolioViewModel
@@ -87,18 +94,42 @@ fun PredictionScreen(
     predictionViewModel: PredictionViewModel,
     onBack: () -> Unit,
     onNavigateToPortfolio: () -> Unit,
-    isConnected: Boolean
+    isConnected: Boolean,
+    chatViewModel: com.apexinvest.app.viewmodel.ChatViewModel? = null,
+    initialSymbol: String? = null
 ) {
-    LaunchedEffect(Unit) {
-        Log.d("PredictionScreen", "🚀 SCREEN_OPENED")
-    }
-
     val portfolioState by portfolioViewModel.uiState.collectAsState()
     val healthState by predictionViewModel.portfolioHealthState.collectAsState()
     val analysisState by predictionViewModel.analysisState.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedSymbol by remember { mutableStateOf<String?>(null) }
+    
+    // Remember if we entered this screen specifically for a stock analysis
+    val isDirectEntry = remember(initialSymbol) { !initialSymbol.isNullOrBlank() && initialSymbol != "{symbol}" && initialSymbol != "null" }
+    var selectedSymbol by remember(initialSymbol) { mutableStateOf<String?>(if (isDirectEntry) initialSymbol?.uppercase()?.trim() else null) }
+
+    // Sync deep link symbol to internal state
+    LaunchedEffect(initialSymbol) {
+        if (isDirectEntry) {
+            val cleanSymbol = initialSymbol!!.uppercase().trim()
+            // FIX: Don't force refresh if not needed, use internal cache first to prevent blink
+            predictionViewModel.analyzeStock(cleanSymbol, forceRefresh = false)
+            selectedSymbol = cleanSymbol
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        Log.d("PredictionScreen", "🚀 SCREEN_OPENED")
+    }
+
+    // Global Action Listener
+    LaunchedEffect(chatViewModel) {
+        chatViewModel?.actionDispatcher?.actions?.collect { action ->
+            if (action is AppAction.StartPortfolioHealthScan) {
+                predictionViewModel.scanPortfolio(forceRefresh = true)
+            }
+        }
+    }
 
     val surfaceColor = MaterialTheme.colorScheme.surface
     val isDark = remember(surfaceColor) { surfaceColor.luminance() < 0.5f }
@@ -121,25 +152,35 @@ fun PredictionScreen(
 
     LaunchedEffect(isConnected) {
         if (isConnected) {
-
             predictionViewModel.scanPortfolio(forceRefresh = false)
         }
     }
 
     BackHandler(enabled = selectedSymbol != null) {
-        selectedSymbol = null
-        predictionViewModel.clearAnalysisState()
+        if (isDirectEntry) {
+            onBack()
+        } else {
+            selectedSymbol = null
+            predictionViewModel.clearAnalysisState()
+        }
     }
+
+    // Check if banner is visible
+    val uiMessage by portfolioViewModel.uiMessage.collectAsStateWithLifecycle()
+    val isTopBannerVisible = !isConnected || uiMessage != null
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(meshBrush)
+            .then(
+                if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                else Modifier
+            )
     ) {
         if (selectedSymbol == null) {
             Column {
                 CommonScreenHeader(
-                    onBackClick = onBack,
                     centerTitle = true,
                     applyStatusBarsPadding = isConnected,
                     leadingContent = {
@@ -148,8 +189,37 @@ fun PredictionScreen(
                             Text("Advanced Analysis Engine", color = BrandPurple, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                         }
                     },
+                    onBackClick = {
+                        if (selectedSymbol != null) {
+                            if (isDirectEntry) {
+                                onBack() // Pop entire screen to return to Stock Detail
+                            } else {
+                                selectedSymbol = null
+                                predictionViewModel.clearAnalysisState()
+                            }
+                        } else {
+                            onBack()
+                        }
+                    },
                     title = null,
-                    trailingContent = { Spacer(Modifier.width(40.dp)) }
+                    trailingContent = {
+                        if (selectedTab == 0 && !portfolioState.portfolio.isEmpty()) {
+                            val isLoading = healthState is PortfolioHealthState.Loading
+                            IconButton(
+                                onClick = { predictionViewModel.scanPortfolio(forceRefresh = true) },
+                                enabled = !isLoading && isConnected
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Refresh",
+                                    tint = if (isConnected) BrandPurple else Color.Gray,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.width(40.dp))
+                        }
+                    }
                 )
 
                 SecondaryTabRow(
@@ -182,32 +252,35 @@ fun PredictionScreen(
         }
 
         Box(modifier = Modifier.weight(1f)) {
-            AnimatedContent(targetState = selectedSymbol, label = "ScreenTransition") { symbol ->
-                if (symbol != null) {
-                    DeepAnalysisScreen(
-                        symbol = symbol,
-                        predictionViewModel = predictionViewModel,
-                        isConnected = isConnected,
-                        onBack = {
+            if (selectedSymbol != null) {
+                DeepAnalysisScreen(
+                    symbol = selectedSymbol!!,
+                    predictionViewModel = predictionViewModel,
+                    isConnected = isConnected,
+                    onBack = {
+                        if (isDirectEntry) {
+                            onBack()
+                        } else {
                             selectedSymbol = null
                             predictionViewModel.clearAnalysisState()
                         }
-                    )
-                } else {
-                    AnimatedContent(targetState = selectedTab, label = "TabSwitch") { target ->
-                        when (target) {
-                            0 -> PortfolioHealthTab(
-                                healthState,
-                                portfolioState.portfolio.isEmpty(),
-                                isDark,
-                                onNavigateToPortfolio = onNavigateToPortfolio
-                            ) { stockResponse ->
-                                predictionViewModel.setAnalysisData(stockResponse)
-                                selectedSymbol = stockResponse.symbol
-                            }
-                            1 -> MarketScoutTab(portfolioViewModel, predictionViewModel, analysisState, isDark) { scoutSymbol ->
-                                selectedSymbol = scoutSymbol
-                            }
+                    }
+                )
+            } else {
+                AnimatedContent(targetState = selectedTab, label = "TabSwitch") { target ->
+                    when (target) {
+                        0 -> PortfolioHealthTab(
+                            healthState,
+                            portfolioState.portfolio.isEmpty(),
+                            isDark,
+                            predictionViewModel,
+                            onNavigateToPortfolio = onNavigateToPortfolio
+                        ) { stockResponse ->
+                            predictionViewModel.setAnalysisData(stockResponse)
+                            selectedSymbol = stockResponse.symbol
+                        }
+                        1 -> MarketScoutTab(portfolioViewModel, predictionViewModel, analysisState, isDark) { scoutSymbol ->
+                            selectedSymbol = scoutSymbol
                         }
                     }
                 }
@@ -221,6 +294,7 @@ fun PortfolioHealthTab(
     state: PortfolioHealthState,
     isEmpty: Boolean,
     isDark: Boolean,
+    predictionViewModel: PredictionViewModel,
     onNavigateToPortfolio: () -> Unit,
     onStockClick: (DeepAnalysisResponse) -> Unit
 ) {
@@ -277,7 +351,9 @@ fun PortfolioHealthTab(
     } else {
         when (state) {
             is PortfolioHealthState.Loading -> ProLoadingState(state.message)
-            is PortfolioHealthState.Error -> ProErrorView(state.message)
+            is PortfolioHealthState.Error -> ProErrorView(state.message) {
+                predictionViewModel.scanPortfolio(forceRefresh = true)
+            }
             else -> {}
         }
     }
@@ -355,10 +431,23 @@ fun ProLoadingState(message: String) = Box(Modifier.fillMaxSize(), Alignment.Cen
 }
 
 @Composable
-fun ProErrorView(msg: String) {
+fun ProErrorView(msg: String, onRetry: (() -> Unit)? = null) {
     val appColors = LocalAppColors.current
     Box(Modifier.fillMaxSize(), Alignment.Center) {
-        Text(msg, color = appColors.trendRed, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(32.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
+            Text(msg, color = appColors.trendRed, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            if (onRetry != null) {
+                Spacer(Modifier.height(24.dp))
+                androidx.compose.material3.Button(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = appColors.trendRed.copy(alpha = 0.1f), contentColor = appColors.trendRed),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, appColors.trendRed.copy(alpha = 0.3f))
+                ) {
+                    Text("Retry Analysis", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

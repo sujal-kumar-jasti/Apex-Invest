@@ -90,7 +90,7 @@ class FinancialNotificationService(
         symbol: String? = null,
         deepLink: String? = null
     ) {
-        val prefs = context.getSharedPreferences("apex_prefs", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("apex_invest_prefs", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("notifications_enabled", true)) return
 
         // 1. Save to Database

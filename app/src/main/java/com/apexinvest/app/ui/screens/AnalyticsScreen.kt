@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -116,11 +119,20 @@ fun AnalyticsScreen(
     val totalGain = portfolioStats?.totalGain ?: 0.0
     val gainPercent = portfolioStats?.totalPercent ?: 0.0
 
-    Column(
+    // Check if banner is visible
+    val uiMessage by viewModel.uiMessage.collectAsStateWithLifecycle()
+    val isTopBannerVisible = !isConnected || uiMessage != null
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(meshBrush)
+            .then(
+                if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                else Modifier
+            )
     ) {
+        Column(modifier = Modifier.fillMaxSize()) {
         CommonScreenHeader(
             onBackClick = onBack,
             applyStatusBarsPadding = isConnected,
@@ -150,6 +162,7 @@ fun AnalyticsScreen(
             }
         }
     }
+}
 }
 
 @Composable

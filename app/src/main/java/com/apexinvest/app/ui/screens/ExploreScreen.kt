@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -72,6 +75,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.apexinvest.app.data.model.TrendingStockDto
+import com.apexinvest.app.util.AppAction
 import com.apexinvest.app.ui.components.CommonSearchOverlay
 import com.apexinvest.app.ui.components.CommonSearchResultRow
 import com.apexinvest.app.ui.components.SectionHeader
@@ -79,6 +83,7 @@ import com.apexinvest.app.ui.navigation.Screen
 import com.apexinvest.app.viewmodel.CommodityUiModel
 import com.apexinvest.app.viewmodel.ExploreUiState
 import com.apexinvest.app.viewmodel.ExploreViewModel
+import com.apexinvest.app.viewmodel.PortfolioViewModel
 import com.apexinvest.app.viewmodel.SearchUiState
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -148,10 +153,12 @@ fun getExploreThemeColors(): ExploreThemeColors {
 @Composable
 fun ExploreScreen(
     viewModel: ExploreViewModel,
+    portfolioViewModel: PortfolioViewModel,
     onNavigate: (String) -> Unit,
     isConnected: Boolean,
     isSearchActive: Boolean = false,
-    onSearchActiveChange: (Boolean) -> Unit = {}
+    onSearchActiveChange: (Boolean) -> Unit = {},
+    chatViewModel: com.apexinvest.app.viewmodel.ChatViewModel? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -159,6 +166,14 @@ fun ExploreScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     var canRenderHeavyList by rememberSaveable { mutableStateOf(false) }
+
+    // Global Action Listener
+    LaunchedEffect(chatViewModel, viewModel.pendingSearchQuery) {
+        viewModel.pendingSearchQuery?.let { query ->
+            viewModel.onSearchQueryChanged(query)
+            viewModel.pendingSearchQuery = null
+        }
+    }
 
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val view = LocalView.current
@@ -203,12 +218,18 @@ fun ExploreScreen(
 
     BackHandler(enabled = isSearchActive) { onSearchActiveChange(false) }
 
-    // Setup padding
+    // Check if banner is visible
+    val uiMessage by portfolioViewModel.uiMessage.collectAsStateWithLifecycle()
+    val isTopBannerVisible = !isConnected || uiMessage != null
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(meshBrush)
-            .then(if (isConnected) Modifier.statusBarsPadding() else Modifier)
+            .then(
+                if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                else Modifier.statusBarsPadding()
+            )
     ) {
         if (canRenderHeavyList) {
             ExploreContent(uiState, onNavigate)
@@ -222,7 +243,8 @@ fun ExploreScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp, start = 20.dp, end = 20.dp)
+                .padding(top = if (isTopBannerVisible) 10.dp else 0.dp)
+                .padding(start = 20.dp, end = 20.dp)
                 .height(54.dp)
                 .shadow(elevation = if (isDark) 16.dp else 8.dp, shape = CircleShape, spotColor = ThemePurple.copy(0.2f))
                 .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.98f), CircleShape)

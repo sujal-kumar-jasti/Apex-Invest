@@ -1,82 +1,82 @@
 # Apex Invest
 
-**Apex Invest** is a comprehensive stock market tracking and portfolio management application built with **Kotlin** and **Jetpack Compose**. It leverages **Generative AI (Gemini)** and **Sentiment Analysis** to provide actionable financial insights, real-time tracking, and market predictions.
-## Download & Installation
+Apex Invest is an Android application for stock market tracking and portfolio management. It uses a combination of real-time market data and artificial intelligence to provide investment analysis.
 
-You can download the latest APK directly from the link below:
+## Portfolio Management
 
-[Download Apex Invest v1.4.0 APK](https://github.com/sujal-kumar-jasti/Apex-Invest/releases/download/V1.4.0/apex_invest_1.4.0.apk)
+### Tracking and Performance
+*   Real-time net worth tracking with automatic conversion between USD and INR.
+*   Performance charts showing net worth changes over different time periods.
+*   Win rate calculation showing the percentage of profitable trades in your history.
+*   Impact drivers analysis to see which stocks are contributing most to your gains or losses.
+*   Sector distribution charts to view how your money is spread across different industries.
 
-### How to Install
+### Trading and Records
+*   Manual trade entry for buy and sell transactions with price and date tracking.
+*   Trade presets that allow you to save default buy and sell quantities for faster execution.
+*   Transaction history ledger with support for deleting specific records.
+*   CSV export feature to download your entire portfolio and trade history.
 
-Since this application is not yet published on the Google Play Store, your Android device may flag it as an unknown source. Follow these steps to install:
+## AI and Analysis Features
 
-1. **Download:** Click the link above to save `ApexInvest-v1.0.apk` to your device.
-2. **Open:** Tap the download notification.
-3. **Allow Unknown Sources:**
-   - If prompted, go to **Settings** and enable **"Allow from this source"**.
-   - Return to the installation screen and tap **Install**.
-4. **Play Protect:**
-   - If you see an "Unsafe app blocked" warning, tap **More details** and select **Install anyway**.
+### Apex AI Assistant
+*   Chat interface that understands natural language commands.
+*   Function calling to perform app actions like opening screens or executing trades.
+*   In-chat charts for portfolio health, risk analysis, and asset allocation.
+*   Voice support for hands-free market updates and reading notifications.
 
-*Note: This warning appears because the app is a private developer build and not yet verified by the Play Store.*
+### Market Predictions
+*   Monte Carlo simulations that run 3,000 price path scenarios for the next 12 months.
+*   Bull Case, Bear Case, and Mean Case price targets for risk assessment.
+*   Sentiment analysis of recent news articles using the FinBERT model.
+*   AI Quant Synthesis that generates fundamental reports and investment verdicts.
 
+### Investment Ideas
+*   Thematic stock finder to search for companies in specific sectors like AI or Energy.
+*   Portfolio auditing to get personalized suggestions based on your current holdings.
 
+## Market Data and Exploration
 
-The project is organized under the package `com.apexinvest.app` and follows modern Android architecture patterns (MVVM). The entire backend logic, including stock data processing and sentiment analysis models, is hosted on the **Hugging Face Cloud Platform**.
+### Global Market Overview
+*   Real-time tracking of major indices including S&P 500, NASDAQ, and Nifty 50.
+*   Trending stocks section showing top gainers and losers with automatic refreshes.
+*   Commodity tracking for Gold, Silver, Oil, and Natural Gas.
 
-![Platform: Android](https://img.shields.io/badge/Platform-Android-green)
-![Tech: Jetpack Compose](https://img.shields.io/badge/Built%20With-Jetpack%20Compose-blue)
-![Backend: Hugging Face](https://img.shields.io/badge/Backend-Hugging%20Face%20Spaces-yellow)
+### Stock Details and Technicals
+*   Interactive charts with 1D, 5D, 1M, 1Y, 5Y, and MAX timeframes.
+*   Technical indicators including RSI (14), MACD, and 50-day Moving Average.
+*   Extended hours support for tracking price movements during Pre-market and Post-market sessions.
+*   Historical financials showing revenue, cash flow, and debt levels over multiple years.
 
-## Key Features
+## Notifications and Alerts
 
-### AI-Powered Insights
-- **Gemini AI Integration:** Generates 3 actionable stock suggestions which can be directly converted into "Buy" trades within the portfolio.
-- **Sentiment Prediction Engine:** A custom Python backend hosted on **Hugging Face** runs text classification on news from Google News. It assigns a **sentiment score (-1 to +1)** to your portfolio based on recent trends.
-- **Portfolio Diagnosis:** AI analysis of current holdings to identify risks and opportunities.
+*   Price alerts for significant movements in your watchlist or portfolio.
+*   Volume spike notifications when a stock's trading volume is much higher than average.
+*   AI alerts for changes in fundamental health scores or forecast targets.
+*   Optimization hub to help configure background permissions for reliable alerts on various devices.
 
-### Advanced Analytics & Portfolio
-- **Deep Portfolio Analysis:**
-  - **Sector Distribution:** Visual bar charts showing exposure across industries.
-  - **Asset Weightage:** Progress bars indicating the percentage of total capital per stock.
-  - **1-Day Simulation:** Project potential portfolio performance based on daily volatility.
-- **Transaction Management:** Add trades (Buy/Sell) with specific dates and prices, or link Demat accounts manually.
-- **Background Updates:** Uses `WorkManager` for scheduled tasks and watchlist notifications (4-hour intervals).
+## App Widgets
 
-### Market Explorer
-- **Global & Local Tracking:** Specialized Python endpoints on Hugging Face fetch data for **Indian Markets** (Nifty 50, Bank Nifty) and **US Markets/Commodities**.
-- **Top Gainers & News:** Dedicated section for top performing stocks and integrated Google News feeds.
-- **Smart Watchlist:** Toggle currency (USD/INR) and enable price alerts.
+1.  Portfolio Status: Shows net worth and daily performance on the home screen.
+2.  AI Analysis: Shows portfolio sentiment and market mood.
+3.  Portfolio Master: A large 4x4 widget for comprehensive monitoring.
 
-## Technical Architecture
+## Backend and Technology
 
-The application is configured with **Gradle Kotlin DSL** and is structured into clear layers for maintainability.
+### Backend Services
+*   Ktor (Render): Manages user accounts, JWT authentication, and TiDB cloud database sync.
+*   Analytics Engine (Hugging Face): Python services for sentiment analysis and price simulations.
+*   Groq: High-speed inference for Llama 3.1 8B to power the AI assistant and ideas.
 
-### Tech Stack
-- **Language:** Kotlin
-- **UI Framework:** Jetpack Compose (Material Design 3)
-- **Backend:** Firebase (Auth, Firestore/Realtime Database)
-- **Cloud Infrastructure:** Hugging Face Spaces (Python Backend & ML Models)
-- **ML/AI:** Google Gemini API, Hugging Face Transformers
-
-### Project Structure
-The source code is located in `app/src/main/java/com/apexinvest/app/`:
-
-- **api/**: Network configurations and Retrofit service definitions connecting to Hugging Face endpoints.
-- **data/**: Repositories and data models handling business logic.
-- **db/**: Local database schemas and storage helpers.
-- **ui/**: Jetpack Compose screens and UI components.
-- **viewmodel/**: State management classes following the MVVM pattern.
-- **worker/**: Background tasks (WorkManager) for periodic syncs and notifications.
-- **util/**: Helper functions and extension methods.
-- **schemas/**: JSON schemas and asset definitions.
+### Android Tech Stack
+*   UI: Jetpack Compose with Material 3.
+*   Security: Google Tink (AEAD) for encrypting tokens and sensitive data on the device.
+*   Local Storage: Room database for offline data access and caching.
+*   Networking: Retrofit for APIs and WebSockets for real-time price updates.
 
 ## Author
 
-**J Sujal Kumar**
-- **GitHub:** [@sujal-kumar-jasti](https://github.com/sujal-kumar-jasti)
-- **LinkedIn:** [sujalkumarjasti](https://www.linkedin.com/in/sujalkumarjasti)
-- **Email:** [sujalkumarjasti751@gmail.com](mailto:sujalkumarjasti751@gmail.com)
-
-For installation and setup instructions, please refer to [SETUP.md](SETUP.md).
+J Sujal Kumar
+*   GitHub: [sujal-kumar-jasti](https://github.com/sujal-kumar-jasti)
+*   LinkedIn: [sujalkumarjasti](https://www.linkedin.com/in/sujalkumarjasti)
+*   Email: sujalkumarjasti751@gmail.com

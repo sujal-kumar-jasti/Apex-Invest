@@ -134,18 +134,31 @@ fun PriceHeroSection(
             Spacer(modifier = Modifier.height(16.dp))
 
             val isPre = marketState == "PRE" || marketState == "PREPRE"
-            val isPost = marketState == "POST" || marketState == "POSTPOST" || marketState == "CLOSED"
-            val isRegular = marketState == "REGULAR" || marketState == null
+            val isPost = marketState == "POST" || marketState == "POSTPOST"
+            val isClosed = marketState == "CLOSED"
 
-            // Show extended column if exchange supports it
-            val showExtended = hasPrePost && (isPre || isPost || !isRegular)
+            // Show extended column only if in Pre/Post states OR if the price is significantly different from regular price
+            val extPrice = if (isPre) preMarketPrice else postMarketPrice
+            val extChange = if (isPre) preMarketChange else postMarketChange
+            
+            val hasValidExtendedPrice = extPrice != null && extPrice > 0.0 && 
+                    (Math.abs(extPrice - price) > 0.01 || isPre || isPost)
+
+            val showExtended = hasPrePost && (isPre || isPost || (isClosed && hasValidExtendedPrice))
 
             // Animated price row to avoid layout jumps
+            // STABILITY FIX: targetState must include ALL variables that affect the inner content (extPrice, extChange)
+            // otherwise AnimatedContent won't recompose when only those change.
             AnimatedContent(
-                targetState = Triple(price, showExtended, marketState),
+                targetState = Triple(price, extPrice, extChange) to Pair(showExtended, marketState),
                 transitionSpec = { fadeIn().togetherWith(fadeOut()) },
                 label = "PriceHeaderTransition"
-            ) { (currentPrice, extendedVisible, _) ->
+            ) { target ->
+                val currentPrice = target.first.first
+                val currentExtPrice = target.first.second
+                val currentExtChange = target.first.third
+                val extendedVisible = target.second.first
+
                 Row(
                     modifier = Modifier.wrapContentWidth().padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.Center,
@@ -174,22 +187,19 @@ fun PriceHeroSection(
 
                     // --- SEPARATOR & EXTENDED COLUMN ---
                     if (extendedVisible) {
-                        val extPrice = if (isPre) preMarketPrice else postMarketPrice
-                        val extChange = if (isPre) preMarketChange else postMarketChange
-
-                        if (extPrice != null && extPrice > 0.0) {
+                        if (currentExtPrice != null && currentExtPrice > 0.0) {
                             Spacer(Modifier.width(16.dp))
                             Box(Modifier.width(1.dp).height(40.dp).background(MaterialTheme.colorScheme.onSurface.copy(0.1f)))
                             Spacer(Modifier.width(16.dp))
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                val extIsPositive = (extChange ?: 0.0) >= 0
+                                val extIsPositive = (currentExtChange ?: 0.0) >= 0
                                 val extTrendColor = if (extIsPositive) appColors.trendGreen else appColors.trendRed
                                 val extSign = if (extIsPositive) "+" else ""
-                                val extPercent = if (currentPrice > 0.0) ((extChange ?: 0.0) / currentPrice) * 100.0 else 0.0
+                                val extPercent = if (currentPrice > 0.0) ((currentExtChange ?: 0.0) / currentPrice) * 100.0 else 0.0
 
                                 Text(
-                                    text = "$currencySymbol${String.format(Locale.US, "%.2f", extPrice)}",
+                                    text = "$currencySymbol${String.format(Locale.US, "%.2f", currentExtPrice)}",
                                     fontSize = 28.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -197,7 +207,7 @@ fun PriceHeroSection(
                                 )
 
                                 Text(
-                                    text = "$extSign${String.format(Locale.US, "%.2f", extChange)} ($extSign${String.format(Locale.US, "%.2f", extPercent)}%)",
+                                    text = "$extSign${String.format(Locale.US, "%.2f", currentExtChange)} ($extSign${String.format(Locale.US, "%.2f", extPercent)}%)",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = extTrendColor

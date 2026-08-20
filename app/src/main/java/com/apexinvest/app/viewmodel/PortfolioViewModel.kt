@@ -10,7 +10,13 @@ import com.apexinvest.app.data.PortfolioRepository
 import com.apexinvest.app.data.StockEntity
 import com.apexinvest.app.data.TransactionType
 import com.apexinvest.app.data.WatchlistEntity
+import com.apexinvest.app.data.repository.AiAnalysisRepository
+import com.apexinvest.app.data.repository.MarketDataRepository
 import com.apexinvest.app.data.repository.NotificationRepository
+import com.apexinvest.app.data.repository.PortfolioStatsRepository
+import com.apexinvest.app.data.repository.PortfolioSyncRepository
+import com.apexinvest.app.data.repository.TransactionRepository
+import com.apexinvest.app.data.repository.WatchlistRepository
 import com.apexinvest.app.ui.components.MessageType
 import com.apexinvest.app.util.MathUtils
 import com.apexinvest.app.util.toCleanString
@@ -104,6 +110,7 @@ sealed class AnalyticsUiState {
     ) : AnalyticsUiState()
 }
 
+@androidx.annotation.Keep
 data class StockAllocation(val symbol: String, val value: Double, val percent: Double, val isProfit: Boolean, val changePercent: Double)
 
 sealed class AiUiState {
@@ -119,18 +126,23 @@ data class StockSuggestion(val symbol: String, val sector: String, val reason: S
 data class UiMessage(val text: String, val type: MessageType = MessageType.INFO)
 
 class PortfolioViewModel(
-    val repository: PortfolioRepository,
+    val portfolioRepository: PortfolioRepository,
+    val watchlistRepository: WatchlistRepository,
+    val transactionRepository: TransactionRepository,
+    val portfolioSyncRepository: PortfolioSyncRepository,
+    val portfolioStatsRepository: PortfolioStatsRepository,
+    val marketDataRepository: MarketDataRepository,
+    val aiAnalysisRepository: AiAnalysisRepository,
     private val notificationRepository: NotificationRepository,
-    private val sessionManager: SessionManager,
+    val sessionManager: SessionManager,
     private val prefs: SharedPreferences
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState = _uiState.asStateFlow()
 
-    val portfolioStocks = repository.allPortfolioStocks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val watchlistStocks = repository.allWatchlistStocks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
+    val portfolioStocks = portfolioRepository.allPortfolioStocks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val watchlistStocks = watchlistRepository.allWatchlistStocks.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val _portfolioStats = MutableStateFlow<PortfolioStats?>(null)
     val portfolioStats = _portfolioStats.asStateFlow()
 
@@ -156,6 +168,10 @@ class PortfolioViewModel(
         viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
     )
 
+    val transactions = transactionRepository.getAllTransactionHistory().stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+    )
+
     fun markNotificationAsRead(id: Int) {
         viewModelScope.launch { notificationRepository.markAsRead(id) }
     }
@@ -171,7 +187,67 @@ class PortfolioViewModel(
     private val _isStartupComplete = MutableStateFlow(false)
     val isStartupComplete = _isStartupComplete.asStateFlow()
 
-    val transactionHistory: StateFlow<List<com.apexinvest.app.data.TransactionEntity>> = repository.getRecentTransactions(500).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _backgroundPermissionsGranted = MutableStateFlow(true)
+    val backgroundPermissionsGranted = _backgroundPermissionsGranted.asStateFlow()
+
+    private val _isAutostartGranted = MutableStateFlow(true)
+    val isAutostartGranted = _isAutostartGranted.asStateFlow()
+
+    private val _isBatteryOptimizationIgnored = MutableStateFlow(true)
+    val isBatteryOptimizationIgnored = _isBatteryOptimizationIgnored.asStateFlow()
+
+    fun checkBackgroundPermissions(context: android.content.Context) {
+        if (prefs.getBoolean("optimization_hub_dismissed", false)) {
+            _backgroundPermissionsGranted.value = true
+            return
+        }
+
+        val powerManager = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+        val batteryIgnored = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+        _isBatteryOptimizationIgnored.value = batteryIgnored
+        
+        var autostartGranted = true
+        if (android.os.Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) || 
+            android.os.Build.MANUFACTURER.equals("POCO", ignoreCase = true)) {
+            autostartGranted = checkMiuiAutostart(context)
+        }
+        _isAutostartGranted.value = autostartGranted
+        
+        android.util.Log.d("PortfolioVM", "Background Perms: BatteryIgnore=$batteryIgnored, Autostart=$autostartGranted")
+        _backgroundPermissionsGranted.value = batteryIgnored && autostartGranted
+    }
+
+    fun dismissBackgroundWarning() {
+        prefs.edit { putBoolean("optimization_hub_dismissed", true) }
+        _backgroundPermissionsGranted.value = true
+    }
+
+    private fun checkMiuiAutostart(context: android.content.Context): Boolean {
+        return try {
+            val appOps = context.getSystemService(android.content.Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            val method = appOps.javaClass.getDeclaredMethod("checkOpNoThrow", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, String::class.java)
+            val result = method.invoke(appOps, 10008, android.os.Process.myUid(), context.packageName) as Int
+            val granted = result == android.app.AppOpsManager.MODE_ALLOWED
+            android.util.Log.d("PortfolioVM", "MIUI Autostart status: $result (granted=$granted)")
+            granted
+        } catch (e: Exception) {
+            android.util.Log.e("PortfolioVM", "Failed to check MIUI Autostart", e)
+            true // Fallback to true if we can't detect it
+        }
+    }
+
+    private val _pendingTabRoute = MutableStateFlow<String?>(null)
+    val pendingTabRoute = _pendingTabRoute.asStateFlow()
+
+    fun navigateToTab(route: String) {
+        _pendingTabRoute.value = route
+    }
+
+    fun onTabNavigationComplete() {
+        _pendingTabRoute.value = null
+    }
+
+    val transactionHistory: StateFlow<List<com.apexinvest.app.data.TransactionEntity>> = transactionRepository.getRecentTransactions(500).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private var lastPortfolioSignature = ""
     private var lastChartShiftTime = System.currentTimeMillis()
@@ -256,10 +332,10 @@ class PortfolioViewModel(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, AnalyticsUiState.Loading)
 
     init {
-        _uiState.update { it.copy(isUsd = prefs.getBoolean("is_usd_selected", false)) }
+        _uiState.update { it.copy(isUsd = sessionManager.isUsdPreferred()) }
 
         viewModelScope.launch {
-            repository.globalPriceUpdates.collect { update ->
+            marketDataRepository.globalPriceUpdates.collect { update ->
                 _uiState.update { state ->
                     val updatedPortfolio = state.portfolio.map {
                         if (it.symbol.equals(update.symbol, ignoreCase = true)) {
@@ -289,6 +365,9 @@ class PortfolioViewModel(
                     }
                     updated
                 }
+
+                // Recalculate dashboard totals whenever a price update arrives to keep UI fresh
+                launch { calculateDashboardData() }
             }
         }
 
@@ -312,7 +391,7 @@ class PortfolioViewModel(
                         viewModelScope.launch(Dispatchers.IO) {
                             newSymbols.forEach { sym ->
                                 // This uses the standard YahooParser rolling window logic used during login
-                                repository.fetchAndUpdatePrice(sym)
+                                portfolioSyncRepository.fetchAndUpdatePrice(sym)
                             }
                             calculateDashboardData()
                         }
@@ -349,7 +428,7 @@ class PortfolioViewModel(
 
             if (isLoggedIn) fetchRate()
 
-            repository.hydrateSparklineCache()
+            portfolioRepository.hydrateSparklineCache()
             loadCachedAiInsights()
 
             if (_uiState.value.rates.size > 1 || !isLoggedIn) {
@@ -360,12 +439,14 @@ class PortfolioViewModel(
 
             if (isLoggedIn) {
                 try {
-                    repository.refreshMissingStockMetadata()
-                    repository.fullCloudSync(forceLoginSync = false)
-                    repository.syncAllDataAndPrices(forceFullRefresh = true)
+                    portfolioSyncRepository.refreshMissingStockMetadata()
+                    portfolioSyncRepository.fullCloudSync(forceLoginSync = false)
+                    portfolioSyncRepository.syncAllDataAndPrices(forceFullRefresh = true)
                 } finally {
                     _uiState.update { it.copy(isLoading = false, isHydrated = true) }
                     calculateDashboardData()
+                    // Pre-warm the widget cache on app start with fresh data
+                    portfolioStatsRepository.pushWidgetUpdate()
                 }
             } else {
                 _uiState.update { it.copy(isHydrated = true) }
@@ -380,15 +461,7 @@ class PortfolioViewModel(
 
         if (isUsd && (rates.size <= 1)) return@withContext
 
-        val currencyChanged = (isUsd != lastIsUsd)
-        val ratesChanged = (rates != lastRates)
-        val currentPricesSignature = list.joinToString(",") { "${it.currentPrice}:${it.quantity}" }
-        val pricesChanged = (currentPricesSignature != lastPricesSignature)
-
-        lastIsUsd = isUsd
-        lastRates = rates
-        lastPricesSignature = currentPricesSignature
-
+        // SOURCE OF TRUTH: If we have no stocks, clear everything and return
         if (list.isEmpty()) {
             _portfolioStats.value = null
             _topSortedStocks.value = emptyList()
@@ -405,35 +478,39 @@ class PortfolioViewModel(
 
         sparklineMutex.withLock {
             var currentSparklines = _sparklineCache.value.toMutableMap()
+            
+            // CHECK STABILITY: If sparklines are missing for ANY stock, fetch them before trying to render
             val isMissingSparklines = list.any { !currentSparklines.containsKey(it.symbol) || currentSparklines[it.symbol].isNullOrEmpty() }
+            val isStale = (currentTime - lastChartShiftTime > 300_000) // Re-sync every 5 mins
 
-            if (currentSignature != lastPortfolioSignature || currentSparklines.isEmpty() || isMissingSparklines) {
-                repository.prefetchSparklines(list.map { it.symbol })
-                currentSparklines = list.associateBy({ it.symbol }, { repository.getCachedSparklineDtoSync(it.symbol) }).toMutableMap()
+            if (currentSignature != lastPortfolioSignature || isMissingSparklines || isStale) {
+                android.util.Log.d("PortfolioVM", "Re-hydrating sparklines for chart stability...")
+                
+                // Force a background sync if we are missing data upon entry (e.g. from Widget)
+                if (isMissingSparklines) {
+                    portfolioSyncRepository.syncAllDataAndPrices(forceFullRefresh = true)
+                } else {
+                    portfolioSyncRepository.prefetchSparklines(list.map { it.symbol })
+                }
+                
+                currentSparklines = list.associateBy({ it.symbol }, { portfolioRepository.getCachedSparklineDtoSync(it.symbol) }).toMutableMap()
                 lastPortfolioSignature = currentSignature
                 lastChartShiftTime = currentTime
-            } else {
-                var modified = false
-                list.forEach { stock ->
-                    val chart = currentSparklines[stock.symbol]?.toMutableList()
-                    if (!chart.isNullOrEmpty()) {
-                        if (com.apexinvest.app.util.StockMetadataUtils.isMarketOpen(stock.symbol).first) {
-                            // Live price updates
-                            val last = chart.last()
-                            chart[chart.size - 1] = last.copy(
-                                close = stock.currentPrice,
-                                high = last.high.coerceAtLeast(stock.currentPrice),
-                                low = last.low.coerceAtMost(stock.currentPrice)
-                            )
-                            currentSparklines[stock.symbol] = chart
-                            modified = true
-                        }
-                    }
-                }
-                if (!modified && !currencyChanged && !ratesChanged && !pricesChanged) return@withContext
+            }
+
+            // Ensure we have at least SOME data for every stock before calculating stats
+            if (currentSparklines.size < list.size) {
+                android.util.Log.w("PortfolioVM", "Deferring chart calculation: Data incomplete")
+                return@withLock
             }
 
             val newStats = MathUtils.calculatePortfolioStats(list, isUsd, rates, currentSparklines)
+
+            // MINIMUM DATA GUARD: Don't show the chart if it only has 1 or 2 points (broken look)
+            if (newStats.chartData.size < 5) {
+                android.util.Log.w("PortfolioVM", "Deferring chart: Not enough points (${newStats.chartData.size})")
+                return@withLock
+            }
 
             // Downsample chart data if it exceeds 150 points
             val maxCanvasPoints = 150
@@ -445,6 +522,9 @@ class PortfolioViewModel(
 
             _sparklineCache.value = currentSparklines
             _portfolioStats.value = newStats.copy(chartData = optimizedChartData)
+            
+            // Push update to home screen widgets
+            portfolioStatsRepository.pushWidgetUpdate()
         }
     }
 
@@ -470,11 +550,11 @@ class PortfolioViewModel(
     }
 
     private suspend fun fetchRate() {
-        val rates = repository.getConversionRates()
+        val rates = marketDataRepository.getConversionRates()
         if (rates.isNotEmpty()) { _uiState.update { it.copy(rates = rates, liveRate = rates["INR"] ?: 84.0) } }
     }
 
-    private suspend fun fastRefreshLivePrices() = withContext(Dispatchers.IO) { repository.syncAllDataAndPrices() }
+    private suspend fun fastRefreshLivePrices() = withContext(Dispatchers.IO) { portfolioSyncRepository.syncAllDataAndPrices() }
 
     private var updateJob: Job? = null
     private val periodicJobLock = Any()
@@ -484,7 +564,23 @@ class PortfolioViewModel(
             if (updateJob?.isActive == true) return
             updateJob = viewModelScope.launch(Dispatchers.IO) {
                 while (isActive) {
-                    fastRefreshLivePrices()
+                    val allStocks = portfolioStocks.value.map { it.symbol } + watchlistStocks.value.map { it.symbol }
+                    
+                    // ONLY trigger network refresh if at least one stock has an active REGULAR market session.
+                    // Pre/Post updates are handled exclusively in the Stock Detail screen to save resources.
+                    val anyMarketOpen = allStocks.any { 
+                        com.apexinvest.app.util.StockMetadataUtils.isMarketOpen(it).first 
+                    }
+
+                    if (anyMarketOpen) {
+                        fastRefreshLivePrices()
+                        try {
+                            portfolioStatsRepository.pushWidgetUpdate()
+                        } catch (_: Exception) {}
+                    } else {
+                        android.util.Log.d("PortfolioVM", "Skipping periodic update: Regular markets are closed.")
+                    }
+                    
                     delay(5000.milliseconds)
                 }
             }
@@ -502,7 +598,7 @@ class PortfolioViewModel(
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastRefreshTime < 10_000) return
         lastRefreshTime = currentTime
-        viewModelScope.launch(Dispatchers.IO) { repository.syncAllDataAndPrices() }
+        viewModelScope.launch(Dispatchers.IO) { portfolioSyncRepository.syncAllDataAndPrices() }
     }
 
     fun loadPortfolioAndPrices() {
@@ -510,7 +606,7 @@ class PortfolioViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             val showLoading = portfolioStocks.value.isEmpty()
             if (showLoading) _uiState.update { it.copy(isLoading = true) }
-            try { repository.syncAllDataAndPrices(); lastRefreshTime = System.currentTimeMillis() }
+            try { portfolioSyncRepository.syncAllDataAndPrices(); lastRefreshTime = System.currentTimeMillis() }
             finally { if (showLoading) _uiState.update { it.copy(isLoading = false) } }
         }
     }
@@ -523,9 +619,9 @@ class PortfolioViewModel(
                 lastPortfolioSignature = ""
                 _sparklineCache.value = emptyMap()
                 fetchRate()
-                repository.fullCloudSync(forceLoginSync = true)
-                repository.refreshMissingStockMetadata()
-                repository.syncAllDataAndPrices(forceFullRefresh = true)
+                portfolioSyncRepository.fullCloudSync(forceLoginSync = true)
+                portfolioSyncRepository.refreshMissingStockMetadata()
+                portfolioSyncRepository.syncAllDataAndPrices(forceFullRefresh = true)
                 delay(800.milliseconds)
                 calculateDashboardData()
             } finally {
@@ -536,22 +632,44 @@ class PortfolioViewModel(
 
     fun toggleCurrency() {
         val newIsUsd = !_uiState.value.isUsd
-        prefs.edit(commit = true) { putBoolean("is_usd_selected", newIsUsd) }
+        sessionManager.setUsdPreferred(newIsUsd)
         _uiState.update { it.copy(isUsd = newIsUsd) }
-        viewModelScope.launch { calculateDashboardData() }
-    }
-
-    fun executeTrade(symbol: String, isBuy: Boolean, quantityStr: String, priceStr: String, dateStr: String) {
-        val q = quantityStr.toDoubleOrNull(); val p = priceStr.toDoubleOrNull()
-        if (q == null || p == null || (q <= 0) || (p <= 0)) { _uiMessage.value = UiMessage("Invalid input", MessageType.ERROR); return }
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.recordTrade(symbol, if (isBuy) TransactionType.BUY else TransactionType.SELL, q, p, dateStr)
-            _uiMessage.value = UiMessage("${if (isBuy) "Bought" else "Sold"} $q shares of $symbol", MessageType.SUCCESS)
+        viewModelScope.launch { 
+            calculateDashboardData()
         }
     }
 
-    fun addWatchlistStock(symbol: String) { viewModelScope.launch(Dispatchers.IO) { repository.addStockToWatchlist(symbol) } }
-    fun deleteWatchlistStock(symbol: String) { viewModelScope.launch(Dispatchers.IO) { repository.deleteWatchlistStock(symbol) } }
+    fun executeTrade(symbol: String, isBuy: Boolean, quantityStr: String, priceStr: String, dateStr: String, isMarketOrder: Boolean = false) {
+        val q = quantityStr.toDoubleOrNull(); val p = priceStr.toDoubleOrNull()
+        if (q == null || p == null || (q <= 0) || (p <= 0)) { _uiMessage.value = UiMessage("Invalid input", MessageType.ERROR); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            transactionRepository.recordTrade(symbol, if (isBuy) TransactionType.BUY else TransactionType.SELL, q, p, dateStr)
+            val msgPrefix = if (isMarketOrder) "Market order filled: " else "Manual trade recorded: "
+            _uiMessage.value = UiMessage("$msgPrefix${if (isBuy) "Bought" else "Sold"} $q shares of $symbol", MessageType.SUCCESS)
+        }
+    }
+
+    fun addWatchlistStock(symbol: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            watchlistRepository.addStockToWatchlist(symbol, com.apexinvest.app.api.models.MarketData())
+        }
+    }
+    fun deleteWatchlistStock(symbol: String) { viewModelScope.launch(Dispatchers.IO) { watchlistRepository.deleteWatchlistStock(symbol) } }
+
+    fun deleteTransactionById(id: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val transaction = transactions.value.find { it.id == id }
+            transaction?.let { transactionRepository.deleteTransaction(it) }
+        }
+    }
+
+    fun deleteRecentTransactions(count: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val list = transactionRepository.getAllTransactionHistory().first().sortedByDescending { it.timestamp }.take(count)
+            list.forEach { transactionRepository.deleteTransaction(it) }
+            _uiMessage.value = UiMessage("Deleted last $count transactions", MessageType.INFO)
+        }
+    }
 
     private val _searchResults = MutableStateFlow<List<StockSearchResult>>(emptyList())
     val searchResults = _searchResults.asStateFlow()
@@ -569,7 +687,7 @@ class PortfolioViewModel(
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             delay(400.milliseconds)
             if (isActive) {
-                _searchResults.value = repository.searchStocks(query)
+                _searchResults.value = marketDataRepository.searchStocks(query)
             }
         }
     }
@@ -584,7 +702,7 @@ class PortfolioViewModel(
         return portfolio.sortedBy { it.symbol }.joinToString("|") { "${it.symbol}:${it.quantity}" }
     }
 
-    fun generateIdeas(explicitStocks: List<StockEntity> = portfolioStocks.value, theme: String? = null) {
+    fun generateIdeas(explicitStocks: List<StockEntity> = portfolioStocks.value, theme: String? = null, forceRefresh: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
             val isThematic = !theme.isNullOrBlank()
             val stateToUpdate = if (isThematic) _thematicState else _aiState
@@ -595,19 +713,21 @@ class PortfolioViewModel(
             }
 
             var currentSig = ""
-            if (!isThematic) {
+            if (!isThematic && !forceRefresh) {
                 currentSig = getPortfolioSignature(explicitStocks)
                 val cachedSig = prefs.getString("last_ai_portfolio_sig", "")
 
                 if (currentSig != "EMPTY" && currentSig == cachedSig && _aiState.value is AiUiState.Success) return@launch
 
                 if (currentSig != "EMPTY" && currentSig == cachedSig && _aiState.value !is AiUiState.Success) {
-                    val cachedResult = repository.getCachedAiInsights("AI_PORTFOLIO_IDEAS")
+                    val cachedResult = aiAnalysisRepository.getCachedAiInsights("AI_PORTFOLIO_IDEAS")
                     if (cachedResult != null) {
                         _aiState.value = parseAiResponse(cachedResult)
                         if (_aiState.value is AiUiState.Success) return@launch
                     }
                 }
+            } else if (!isThematic && forceRefresh) {
+                currentSig = getPortfolioSignature(explicitStocks)
             }
 
             stateToUpdate.value = AiUiState.Thinking
@@ -615,16 +735,16 @@ class PortfolioViewModel(
 
             try {
                 val result = if (theme.isNullOrBlank()) {
-                    repository.getAiPortfolioInsights(summary)
+                    aiAnalysisRepository.getAiPortfolioInsights(summary)
                 } else {
-                    repository.getAiThematicInsights(theme)
+                    aiAnalysisRepository.getAiThematicInsights(theme)
                 }
 
                 val parsedState = parseAiResponse(result)
                 stateToUpdate.value = parsedState
 
                 if (parsedState is AiUiState.Success && !isThematic) {
-                    repository.saveAiInsights("AI_PORTFOLIO_IDEAS", result)
+                    aiAnalysisRepository.saveAiInsights("AI_PORTFOLIO_IDEAS", result)
                     prefs.edit(commit = true) { putString("last_ai_portfolio_sig", currentSig) }
                 } else if (parsedState is AiUiState.Error && !isThematic) {
                     prefs.edit(commit = true) { remove("last_ai_portfolio_sig") }
@@ -640,7 +760,7 @@ class PortfolioViewModel(
         val currentSig = getPortfolioSignature(portfolioStocks.value)
         val cachedSig = prefs.getString("last_ai_portfolio_sig", "")
         if (currentSig != "EMPTY" && currentSig == cachedSig) {
-            repository.getCachedAiInsights("AI_PORTFOLIO_IDEAS")?.let {
+            aiAnalysisRepository.getCachedAiInsights("AI_PORTFOLIO_IDEAS")?.let {
                 _aiState.value = parseAiResponse(it)
             }
         }
@@ -684,7 +804,8 @@ class PortfolioViewModel(
     }
 
     fun setThemeMode(mode: Int) { _themeMode.value = mode; prefs.edit { putInt("theme_mode", mode) } }
-    fun toggleNotifications() { val n = !notificationsEnabled.value; _notificationsEnabled.value = n; prefs.edit { putBoolean("notifications_enabled", n) } }
+    fun setNotificationsEnabled(enabled: Boolean) { _notificationsEnabled.value = enabled; prefs.edit { putBoolean("notifications_enabled", enabled) } }
+    fun toggleNotifications() { setNotificationsEnabled(!notificationsEnabled.value) }
     private val _notificationsEnabled = MutableStateFlow(prefs.getBoolean("notifications_enabled", true)); val notificationsEnabled = _notificationsEnabled.asStateFlow()
 
     private val _defaultBuyQty = MutableStateFlow(sessionManager.getDefaultBuyQty()); val defaultBuyQty = _defaultBuyQty.asStateFlow()
@@ -693,13 +814,13 @@ class PortfolioViewModel(
     fun setTradingPresets(buy: Double, sell: Double) { sessionManager.saveTradingPresets(buy, sell); _defaultBuyQty.value = buy; _defaultSellQty.value = sell }
     fun getCompanyNameForSymbol(s: String) = portfolioStocks.value.find { it.symbol == s }?.companyName ?: watchlistStocks.value.find { it.symbol == s }?.companyName ?: s
     fun getSectorForSymbol(s: String) = portfolioStocks.value.find { it.symbol == s }?.sector ?: watchlistStocks.value.find { it.symbol == s }?.sector ?: "Other"
-    fun getCachedSparkline(s: String): List<Double> = repository.getCachedSparklineSync(s)
+    fun getCachedSparkline(s: String): List<Double> = marketDataRepository.getCachedSparklineSync(s)
 
-    fun deleteSelectedTransactions(ids: Set<Int>) { viewModelScope.launch(Dispatchers.IO) { val history = repository.getAllTransactionHistory().first(); history.filter { it.id in ids }.forEach { repository.deleteTransaction(it) } } }
+    fun deleteSelectedTransactions(ids: Set<Int>) { viewModelScope.launch(Dispatchers.IO) { val history = transactionRepository.getAllTransactionHistory().first(); history.filter { it.id in ids }.forEach { transactionRepository.deleteTransaction(it) } } }
 
     fun clearAllData() {
         viewModelScope.launch(Dispatchers.IO) {
-            repository.clearAllLocalData()
+            portfolioRepository.clearAllLocalData()
             _uiState.value = AppUiState()
             _portfolioStats.value = null
             _topSortedStocks.value = emptyList()
@@ -708,17 +829,19 @@ class PortfolioViewModel(
             _thematicState.value = AiUiState.Idle
             _uiMessage.value = null
             lastPortfolioSignature = ""
-            prefs.edit(commit = true) { 
-                remove("last_ai_portfolio_sig")
-                remove("theme_mode") // Reset theme on wipe
-                remove("is_usd_selected")
-            }
+            
+            // Wipe all preferences and reset states
+            prefs.edit(commit = true) { clear() }
+            _themeMode.value = 0
+            _notificationsEnabled.value = true
+            _defaultBuyQty.value = 1.0
+            _defaultSellQty.value = 1.0
         }
     }
 
     fun clearMessage() { _uiMessage.value = null }
     fun showMessage(msg: String, type: MessageType = MessageType.INFO) { _uiMessage.value = UiMessage(msg, type) }
-    fun refreshPricesAndGenerateCsv() = flow { repository.syncAllDataAndPrices(); emit(repository.generatePortfolioCsv()) }
+    fun refreshPricesAndGenerateCsv() = flow { portfolioSyncRepository.syncAllDataAndPrices(); emit(portfolioStatsRepository.generatePortfolioCsv()) }
 
     companion object
 

@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -38,7 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person // Full Name Icon
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,11 +60,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -84,6 +88,7 @@ import com.apexinvest.app.ui.theme.LocalAppColors
 import com.apexinvest.app.viewmodel.AuthState
 import com.apexinvest.app.viewmodel.AuthViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 enum class ScreenStep {
@@ -105,6 +110,7 @@ fun AuthScreen(
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
     var otpCode by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -112,13 +118,17 @@ fun AuthScreen(
     var nameError by remember { mutableStateOf(false) }
     var emailError by remember { mutableStateOf(false) }
     var passwordError by remember { mutableStateOf(false) }
+    var confirmPasswordError by remember { mutableStateOf(false) }
     var otpError by remember { mutableStateOf(false) }
     var newPasswordError by remember { mutableStateOf(false) }
+
+    var isVerifyingEmail by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     var timerSeconds by remember { mutableIntStateOf(60) }
     var isTimerRunning by remember { mutableStateOf(false) }
 
-    var currentStep by remember {
+    var currentStep by remember(initialIsLogin) {
         mutableStateOf(if (initialIsLogin) ScreenStep.LOGIN else ScreenStep.SIGNUP)
     }
 
@@ -134,6 +144,7 @@ fun AuthScreen(
     BackHandler(enabled = isSubFlow) {
         errorMessage = null
         authViewModel.clearError()
+        authViewModel.resetAuthState()
         currentStep = if (initialIsLogin) ScreenStep.LOGIN else ScreenStep.SIGNUP
     }
 
@@ -177,7 +188,7 @@ fun AuthScreen(
     }
 
     fun validateAndProceed() {
-        emailError = false; passwordError = false; otpError = false; newPasswordError = false; nameError = false
+        emailError = false; passwordError = false; otpError = false; newPasswordError = false; nameError = false; confirmPasswordError = false
         when (currentStep) {
             ScreenStep.LOGIN -> {
                 if (email.isBlank() || password.isBlank()) {
@@ -188,12 +199,16 @@ fun AuthScreen(
                 }
             }
             ScreenStep.SIGNUP -> {
-                // Full Name Validation
-                if (email.isBlank() || password.isBlank() || fullName.isBlank()) {
-                    emailError = email.isBlank(); passwordError = password.isBlank(); nameError = fullName.isBlank()
+                if (email.isBlank() || password.isBlank() || fullName.isBlank() || confirmPassword.isBlank()) {
+                    emailError = email.isBlank(); passwordError = password.isBlank(); nameError = fullName.isBlank(); confirmPasswordError = confirmPassword.isBlank()
                     authViewModel.showLocalValidationError("Please fill in all fields.")
+                } else if (password != confirmPassword) {
+                    confirmPasswordError = true
+                    authViewModel.showLocalValidationError("Passwords do not match.")
+                } else if (emailError) {
+                    authViewModel.showLocalValidationError("Please provide a valid, existing email.")
                 } else {
-                    authViewModel.signUpWithEmail(email, password, fullName)
+                    authViewModel.signUpWithEmail(email, password, confirmPassword, fullName)
                 }
             }
             ScreenStep.FORGOT_PASSWORD_REQUEST -> {
@@ -225,26 +240,27 @@ fun AuthScreen(
         }
     }
 
-
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(meshBrush)
-            .then(if (isConnected) Modifier.statusBarsPadding() else Modifier)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 32.dp)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Top
         ) {
             Spacer(Modifier.height(40.dp))
             BrandLogoSection()
 
             Column(
                 modifier = Modifier
-                    .weight(1f)
                     .fillMaxWidth()
                     .animateContentSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -264,18 +280,36 @@ fun AuthScreen(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         when (step) {
                             ScreenStep.LOGIN, ScreenStep.SIGNUP -> {
+                                val isLogin = step == ScreenStep.LOGIN
                                 StandardAuthForm(
                                     fullName = fullName,
                                     email = email,
                                     password = password,
-                                    isLogin = step == ScreenStep.LOGIN,
+                                    confirmPassword = confirmPassword,
+                                    isLogin = isLogin,
                                     nameError = nameError,
                                     emailError = emailError,
                                     passwordError = passwordError,
+                                    confirmPasswordError = confirmPasswordError,
+                                    isVerifyingEmail = isVerifyingEmail,
                                     isDark = isDark,
                                     onNameChange = { fullName = it; nameError = false },
                                     onEmailChange = { email = it; emailError = false },
+                                    onEmailFocusChange = { hasFocus ->
+                                        if (step == ScreenStep.SIGNUP && !hasFocus && email.isNotBlank()) {
+                                            scope.launch {
+                                                isVerifyingEmail = true
+                                                val isValid = authViewModel.verifyEmailLive(email)
+                                                emailError = !isValid
+                                                isVerifyingEmail = false
+                                                if (!isValid) {
+                                                    authViewModel.showLocalValidationError("This email address is invalid or does not exist.")
+                                                }
+                                            }
+                                        }
+                                    },
                                     onPasswordChange = { password = it; passwordError = false },
+                                    onConfirmPasswordChange = { confirmPassword = it; confirmPasswordError = false },
                                     onForgotClick = {
                                         errorMessage = null
                                         authViewModel.clearError()
@@ -286,7 +320,7 @@ fun AuthScreen(
                                 Spacer(Modifier.height(24.dp))
 
                                 AuthPrimaryButton(
-                                    text = if(step == ScreenStep.LOGIN) "Sign In" else "Create Account",
+                                    text = if(isLogin) "Sign In" else "Create Account",
                                     isLoading = authState is AuthState.Loading
                                 ) { validateAndProceed() }
 
@@ -325,21 +359,31 @@ fun AuthScreen(
                 }
             }
 
-            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (currentStep == ScreenStep.LOGIN || currentStep == ScreenStep.SIGNUP) {
-                    AuthSwitchText(if (currentStep == ScreenStep.LOGIN) "New here? Create an Account" else "Already a member? Log In") {
-                        errorMessage = null
-                        authViewModel.clearError()
-                        if (currentStep == ScreenStep.LOGIN) onNavigateToSignUp() else onNavigateToLogin()
-                    }
-                } else {
-                    AuthSwitchText("Cancel and Go Back", isCancel = true) {
-                        errorMessage = null
-                        authViewModel.clearError()
-                        currentStep = if (initialIsLogin) ScreenStep.LOGIN else ScreenStep.SIGNUP
+            Spacer(Modifier.height(32.dp))
+
+            if (currentStep == ScreenStep.LOGIN || currentStep == ScreenStep.SIGNUP) {
+                AuthSwitchText(if (currentStep == ScreenStep.LOGIN) "New here? Create an Account" else "Already a member? Log In") {
+                    errorMessage = null
+                    authViewModel.clearError()
+                    authViewModel.resetAuthState()
+                    if (currentStep == ScreenStep.LOGIN) {
+                        currentStep = ScreenStep.SIGNUP
+                        onNavigateToSignUp()
+                    } else {
+                        currentStep = ScreenStep.LOGIN
+                        onNavigateToLogin()
                     }
                 }
+            } else {
+                AuthSwitchText("Cancel and Go Back", isCancel = true) {
+                    errorMessage = null
+                    authViewModel.clearError()
+                    authViewModel.resetAuthState()
+                    currentStep = if (initialIsLogin) ScreenStep.LOGIN else ScreenStep.SIGNUP
+                }
             }
+
+            Spacer(Modifier.height(40.dp))
         }
     }
 }
@@ -384,22 +428,36 @@ fun PasswordStrengthMeter(password: String) {
 
 @Composable
 fun StandardAuthForm(
-    fullName: String, email: String, password: String, isLogin: Boolean,
-    nameError: Boolean, emailError: Boolean, passwordError: Boolean, isDark: Boolean,
-    onNameChange: (String) -> Unit, onEmailChange: (String) -> Unit, onPasswordChange: (String) -> Unit, onForgotClick: () -> Unit
+    fullName: String, email: String, password: String, confirmPassword: String, isLogin: Boolean,
+    nameError: Boolean, emailError: Boolean, passwordError: Boolean, confirmPasswordError: Boolean,
+    isVerifyingEmail: Boolean, isDark: Boolean,
+    onNameChange: (String) -> Unit, onEmailChange: (String) -> Unit, onEmailFocusChange: (Boolean) -> Unit,
+    onPasswordChange: (String) -> Unit, onConfirmPasswordChange: (String) -> Unit, onForgotClick: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Only show Full Name field when signing up
         if (!isLogin) {
             AuthInput(fullName, onNameChange, "Full Name", Icons.Default.Person, isError = nameError, isDark = isDark)
             Spacer(Modifier.height(16.dp))
         }
 
-        AuthInput(email, onEmailChange, "Email", Icons.Default.Email, isError = emailError, keyboardType = KeyboardType.Email, isDark = isDark)
+        AuthInput(
+            value = email, 
+            onValueChange = onEmailChange, 
+            label = if (isVerifyingEmail) "Verifying Email..." else "Email", 
+            icon = Icons.Default.Email, 
+            modifier = Modifier.onFocusChanged { onEmailFocusChange(it.isFocused) },
+            isError = emailError, 
+            keyboardType = KeyboardType.Email, 
+            isDark = isDark
+        )
         Spacer(Modifier.height(16.dp))
         AuthInput(password, onPasswordChange, "Password", Icons.Default.Lock, isError = passwordError, isPassword = true, isDark = isDark)
 
-        if (!isLogin) PasswordStrengthMeter(password)
+        if (!isLogin) {
+            Spacer(Modifier.height(16.dp))
+            AuthInput(confirmPassword, onConfirmPasswordChange, "Confirm Password", Icons.Default.Lock, isError = confirmPasswordError, isPassword = true, isDark = isDark)
+            PasswordStrengthMeter(password)
+        }
         else {
             TextButton(onClick = onForgotClick, modifier = Modifier.align(Alignment.End)) {
                 Text("Forgot Password?", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = BrandPurple)
@@ -570,12 +628,18 @@ fun AuthSwitchText(text: String, isCancel: Boolean = false, onClick: () -> Unit)
 
 @Composable
 fun AuthInput(
-    value: String, onValueChange: (String) -> Unit, label: String, icon: ImageVector,
-    isError: Boolean = false, isPassword: Boolean = false, keyboardType: KeyboardType = KeyboardType.Text, isDark: Boolean
+    value: String, 
+    onValueChange: (String) -> Unit, 
+    label: String, 
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false, 
+    isPassword: Boolean = false, 
+    keyboardType: KeyboardType = KeyboardType.Text, 
+    isDark: Boolean
 ) {
     val appColors = LocalAppColors.current
 
-    // Performance optimization: Hoisting the transformation logic
     val visualTransformation = remember(isPassword) {
         if (isPassword) PasswordVisualTransformation() else VisualTransformation.None
     }
@@ -586,7 +650,7 @@ fun AuthInput(
         label = { Text(label) },
         leadingIcon = { Icon(icon, null, modifier = Modifier.size(20.dp)) },
         isError = isError,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         visualTransformation = visualTransformation,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),

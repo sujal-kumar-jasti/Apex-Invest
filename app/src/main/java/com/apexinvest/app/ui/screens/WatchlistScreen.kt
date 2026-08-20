@@ -9,14 +9,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,6 +81,7 @@ fun WatchlistScreen(
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val uiState by portfolioViewModel.uiState.collectAsStateWithLifecycle()
     val watchlist by portfolioViewModel.watchlistStocks.collectAsStateWithLifecycle()
+    val sparklineCache by portfolioViewModel.sparklineCache.collectAsStateWithLifecycle()
 
     var isManualRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -95,11 +99,22 @@ fun WatchlistScreen(
         }
     }
 
-    Column(
+    // Check if banner is visible
+    val uiMessage by portfolioViewModel.uiMessage.collectAsStateWithLifecycle()
+    val isTopBannerVisible = !isConnected || uiMessage != null
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(meshBrush)
+            .then(
+                if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                else Modifier
+            )
     ) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
         CommonScreenHeader(
             title = "Watchlist",
             onBackClick = onBack,
@@ -172,8 +187,8 @@ fun WatchlistScreen(
                         val convertedPrice = remember(stock.lastPrice, uiState.isUsd, uiState.rates) {
                             getConvertedValue(stock.lastPrice, stock.symbol, uiState.isUsd, uiState.rates)
                         }
-                        val historyData = remember(stock.symbol, isManualRefreshing) {
-                            portfolioViewModel.getCachedSparkline(stock.symbol)
+                        val historyData = remember(stock.symbol, sparklineCache) {
+                            sparklineCache[stock.symbol]?.map { it.close } ?: emptyList()
                         }
 
                         Box(Modifier.animateItem()) {
@@ -194,6 +209,7 @@ fun WatchlistScreen(
                 }
             }
         }
+    }
     }
 
     if (showSearchOverlay) {

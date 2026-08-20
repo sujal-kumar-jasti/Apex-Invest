@@ -15,12 +15,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -34,11 +37,13 @@ import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -115,6 +120,12 @@ fun DashboardScreen(
     val portfolioStats by portfolioViewModel.portfolioStats.collectAsStateWithLifecycle()
     val topStocks by portfolioViewModel.topSortedStocks.collectAsStateWithLifecycle()
     val sparklineCache by portfolioViewModel.sparklineCache.collectAsStateWithLifecycle()
+    
+    val backgroundPermissionsGranted by portfolioViewModel.backgroundPermissionsGranted.collectAsStateWithLifecycle()
+    val autostartGranted by portfolioViewModel.isAutostartGranted.collectAsStateWithLifecycle()
+    val batteryIgnored by portfolioViewModel.isBatteryOptimizationIgnored.collectAsStateWithLifecycle()
+    
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     // Search States
     var isSearchActive by rememberSaveable { mutableStateOf(value = false) }
@@ -129,11 +140,14 @@ fun DashboardScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, isConnected) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && isConnected) {
-                scope.launch {
-                    delay(400.milliseconds)
-                    portfolioViewModel.forceRefresh()
-                    portfolioViewModel.startPeriodicUpdates()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                portfolioViewModel.checkBackgroundPermissions(context)
+                if (isConnected) {
+                    scope.launch {
+                        delay(400.milliseconds)
+                        portfolioViewModel.forceRefresh()
+                        portfolioViewModel.startPeriodicUpdates()
+                    }
                 }
             } else if (event == Lifecycle.Event.ON_PAUSE) {
                 portfolioViewModel.stopPeriodicUpdates()
@@ -168,13 +182,24 @@ fun DashboardScreen(
     val glassBg = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
     val strokeColor = if (isDark) Color.White.copy(0.15f) else Color.Black.copy(0.1f)
 
+    // Check if banner is visible
+    val uiMessage by portfolioViewModel.uiMessage.collectAsStateWithLifecycle()
+    val isTopBannerVisible = !isConnected || uiMessage != null
+
     // Determine dynamic top padding based on status bar connection
     val topListPadding = if (isConnected) 110.dp else 90.dp
 
     // MAIN ROOT BOX: Allows elements to float on top of the scrolling list
-    Box(modifier = Modifier.fillMaxSize().background(meshBrush)) {
-
-    // Layer 1: Scrolling Content
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(meshBrush)
+            .then(
+                if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                else Modifier
+            )
+    ) {
+        // Layer 1: Scrolling Content
         PullToRefreshBox(
             isRefreshing = isManualRefreshing,
             onRefresh = {
@@ -208,18 +233,57 @@ fun DashboardScreen(
                     } else {
                         portfolioStats?.let { stats ->
                             UltraGlassPortfolioCard(
-                    stats = stats,
-                    currency = currencySymbol,
-                    isDark = isDark
-                ) {
-                    onNavigate(Screen.Analytics.route)
-                }
+                                stats = stats,
+                                currency = currencySymbol,
+                                isDark = isDark
+                            ) {
+                                onNavigate(Screen.Analytics.route)
+                            }
                         } ?: Box(modifier = Modifier.fillMaxWidth().height(190.dp).padding(horizontal = 20.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), DashboardCardShape))
                     }
                     Spacer(Modifier.height(16.dp))
                 }
 
-                // 2. Control Layout Grid
+                // 2. Optimization Hub (Only if restricted)
+                if (!backgroundPermissionsGranted) {
+                    item {
+                        OptimizationHubCard(
+                            isAutostartDone = autostartGranted,
+                            isBatteryDone = batteryIgnored,
+                            onFixAutostart = {
+                                val intent = android.content.Intent("miui.intent.action.OP_AUTO_START").apply {
+                                    addCategory(android.content.Intent.CATEGORY_DEFAULT)
+                                }
+                                try { context.startActivity(intent) } catch (e: Exception) {
+                                    val fallback = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = android.net.Uri.parse("package:${context.packageName}")
+                                    }
+                                    context.startActivity(fallback)
+                                }
+                            },
+                            onFixBattery = {
+                                val intent = android.content.Intent().apply {
+                                    // Specific MIUI Battery Saver setting (No Restrictions)
+                                    setClassName("com.miui.securitycenter", "com.miui.appmanager.AppUsagePropActivity")
+                                    putExtra("package_name", context.packageName)
+                                    putExtra("package_label", "Apex Invest")
+                                }
+                                try { 
+                                    context.startActivity(intent) 
+                                } catch (e: Exception) {
+                                    // Fallback to standard battery optimization
+                                    val fallback = android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    context.startActivity(fallback)
+                                }
+                            },
+                            onDone = { portfolioViewModel.dismissBackgroundWarning() },
+                            isDark = isDark
+                        )
+                        Spacer(Modifier.height(24.dp))
+                    }
+                }
+
+                // 3. Control Layout Grid
                 item {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         ActionPill(Icons.Default.Visibility, "Watchlist", Color(0xFF1976D2), onClick = { onNavigate(Screen.Watchlist.route) }, isDark = isDark)
@@ -230,7 +294,7 @@ fun DashboardScreen(
                     Spacer(Modifier.height(16.dp))
                 }
 
-                // 3. Section Divider Heading
+                // 4. Section Divider Heading
                 item {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("Holdings map", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
@@ -242,7 +306,7 @@ fun DashboardScreen(
                     Spacer(Modifier.height(4.dp))
                 }
 
-                // 4. Financial Record Matrix
+                // 5. Financial Record Matrix
                 if (showShimmer) {
                     items(5) {
                         val alpha = rememberShimmerAlpha()
@@ -297,7 +361,7 @@ fun DashboardScreen(
             }
         }
 
-    // Layer 2: Floating Top Nav
+        // Layer 2: Floating Top Nav
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -362,7 +426,7 @@ fun DashboardScreen(
             }
         }
 
-    // Layer 3: Search Overlay
+        // Layer 3: Search Overlay
         if (isSearchActive) {
             Box(
                 modifier = Modifier
@@ -418,6 +482,97 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun OptimizationHubCard(
+    isAutostartDone: Boolean,
+    isBatteryDone: Boolean,
+    onFixAutostart: () -> Unit,
+    onFixBattery: () -> Unit,
+    onDone: () -> Unit,
+    isDark: Boolean
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .glassCard(isDark, RoundedCornerShape(24.dp))
+            .border(1.dp, BrandPurple.copy(alpha = 0.2f), RoundedCornerShape(24.dp))
+            .padding(20.dp)
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AutoAwesome, null, tint = BrandPurple, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Optimization Hub", fontWeight = FontWeight.Black, fontSize = 15.sp)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onDone) {
+                    Text("Dismiss", color = BrandPurple, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(
+                "Enable these to ensure your home screen widgets always show live prices 24/7.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            
+            Spacer(Modifier.height(20.dp))
+            
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Autostart Button
+                OptimizationButton(
+                    title = "Autostart",
+                    isDone = isAutostartDone,
+                    onClick = onFixAutostart,
+                    modifier = Modifier.weight(1f)
+                )
+                
+                // Battery Button
+                OptimizationButton(
+                    title = "Unrestricted",
+                    isDone = isBatteryDone,
+                    onClick = onFixBattery,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            
+            if (isAutostartDone && isBatteryDone) {
+                Spacer(Modifier.height(16.dp))
+                TextButton(
+                    onClick = onDone,
+                    modifier = Modifier.fillMaxWidth().height(40.dp).background(BrandPurple.copy(0.1f), RoundedCornerShape(12.dp))
+                ) {
+                    Icon(Icons.Default.CheckCircle, null, tint = BrandPurple, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Everything look good! Setup Complete", color = BrandPurple, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OptimizationButton(title: String, isDone: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    Surface(
+        modifier = modifier.height(54.dp).clip(RoundedCornerShape(16.dp)).clickable { if(!isDone) onClick() },
+        color = if (isDone) BrandPurple.copy(0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(0.5f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (isDone) BrandPurple.copy(0.3f) else Color.Transparent)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = if (isDone) Icons.Default.CheckCircle else Icons.Default.Settings,
+                contentDescription = null,
+                tint = if (isDone) BrandPurple else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, color = if (isDone) BrandPurple else MaterialTheme.colorScheme.onSurface)
         }
     }
 }

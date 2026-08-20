@@ -7,6 +7,6 @@
         <item name="postSplashScreenTheme">@style/Theme.ApexInvest</item>
     </style>
 
-    <style name="Theme.ApexInvest" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.ApexInvest" parent="Theme.AppCompat.DayNight.NoActionBar">
     </style>
 </resources>

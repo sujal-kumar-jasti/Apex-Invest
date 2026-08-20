@@ -82,27 +82,28 @@ class StockDetailsRepository(
         val symClean = symbol.uppercase().trim()
         val isIndian = isIndianMarket(symClean)
 
-        // Force fresh load on first session fetch
-        val isFirstSessionFetch = sessionFetchedSymbols.add(symClean)
-        val finalForceRefresh = forceRefresh || isFirstSessionFetch
-
         var staticInfo = staticDao.getStaticInfo(symClean)
 
+        // Check for session cache first
         var liveQuote: StockLiveQuoteDto? = liveQuoteCache[symClean]?.data
         var chartData: StockHistoryChartDto? = chartCache["${symClean}_$range"]?.data
         var fullMatrix: StockInfoDto? = fullDataCache[symClean]?.data
         var aiReport: String? = aiAnalysisCache[symClean]?.data
         var newsData: List<StockNews> = newsCache[symClean]?.data ?: emptyList()
 
+        // Force fresh load only if requested or if we have absolutely NO session data
+        val isFirstSessionFetch = sessionFetchedSymbols.add(symClean)
+        val finalForceRefresh = forceRefresh || (isFirstSessionFetch && liveQuote == null && fullMatrix == null)
+
+        // Load from Database if session cache is missing
         if (liveQuote == null || fullMatrix == null || chartData == null) {
-            // Check Stock Cache for most recent live price
             val recentCache = stockCacheDao.getStockCache(symClean)
             
             analysisCacheDao.getAnalysisCache("DETAIL_QUOTE_$symClean")?.let {
                 if (liveQuote == null) {
                     try { 
                         val cachedQuote = gson.fromJson(it.dataJson, StockLiveQuoteDto::class.java)
-                        // Only use if it's newer than our DB cache or DB cache is missing
+                        // Use DB cache if it's newer or if session cache is null
                         if (recentCache != null && recentCache.timestamp > it.timestamp) {
                             liveQuote = StockLiveQuoteDto(
                                 symbol = symClean,
@@ -110,7 +111,7 @@ class StockDetailsRepository(
                                 change = recentCache.change,
                                 changePercent = recentCache.changePercent,
                                 previousClose = recentCache.previousClose,
-                                open = recentCache.price, // Fallback
+                                open = recentCache.price,
                                 dayHigh = recentCache.price,
                                 dayLow = recentCache.price,
                                 yearHigh = recentCache.price,
@@ -128,7 +129,7 @@ class StockDetailsRepository(
                 }
             }
             
-            // If still null but we have DB cache, use it
+            // Final fallback to raw stock cache
             if (liveQuote == null && recentCache != null) {
                 liveQuote = StockLiveQuoteDto(
                     symbol = symClean,
@@ -213,37 +214,58 @@ class StockDetailsRepository(
         pushCurrentState(isComplete = false)
 
         coroutineScope {
+            val (isOpen, _) = com.apexinvest.app.util.StockMetadataUtils.isMarketOpen(symClean)
+            val isExtended = com.apexinvest.app.util.StockMetadataUtils.isExtendedMarketActive(symClean)
+
             launch {
-                // Skip Yahoo quote if market is open and data exists
-                val (isOpen, _) = com.apexinvest.app.util.StockMetadataUtils.isMarketOpen(symClean)
-                if (!isOpen || liveQuote == null) {
-                    fetchLiveQuote(symClean, finalForceRefresh).onSuccess {
-                        liveQuote = it
+                // Network Price logic:
+                // 1. If Market is Active (Regular or Extended): Refresh frequently.
+                // 2. If Market is Closed: Only fetch if we have absolutely NO data.
+                val needsNetworkFetch = isOpen || isExtended || forceRefresh || liveQuote == null
+
+                if (needsNetworkFetch) {
+                    fetchLiveQuote(symClean, forceRefresh).onSuccess { fetchedQuote ->
+                        // MERGE: Don't lose pre/post prices if the network fetch returns nulls
+                        val merged = fetchedQuote.copy(
+                            prePrice = fetchedQuote.prePrice ?: liveQuote?.prePrice,
+                            preChange = fetchedQuote.preChange ?: liveQuote?.preChange,
+                            postPrice = fetchedQuote.postPrice ?: liveQuote?.postPrice,
+                            postChange = fetchedQuote.postChange ?: liveQuote?.postChange
+                        )
+                        liveQuote = merged
                         pushCurrentState(isComplete = false)
                     }
                 }
             }
 
             launch {
-                fetchChartData(symClean, range, finalForceRefresh).onSuccess {
-                    chartData = it
-                    pushCurrentState(isComplete = false)
+                // Chart logic: Same as above. No need to hit Yahoo servers if market is closed and we have a chart.
+                val needsChartFetch = isOpen || isExtended || forceRefresh || chartData == null
+                
+                if (needsChartFetch) {
+                    fetchChartData(symClean, range, finalForceRefresh).onSuccess {
+                        chartData = it
+                        pushCurrentState(isComplete = false)
+                    }
                 }
             }
 
             launch {
-                fetchFullMatrix(symClean, isIndian, finalForceRefresh).onSuccess { fetchedMatrix ->
-                    fullMatrix = fetchedMatrix
-                    if (staticInfo == null && !fetchedMatrix.companyName.isNullOrEmpty()) {
-                        staticInfo = com.apexinvest.app.db.StockStaticEntity(
-                            symbol = symClean,
-                            companyName = fetchedMatrix.companyName,
-                            sector = fetchedMatrix.sector ?: "Unknown",
-                            industry = fetchedMatrix.industry ?: "Unknown"
-                        )
-                        staticDao.insertStaticInfo(staticInfo)
+                // Static Data (Matrix) logic: These don't change trade-by-trade, so only fetch if missing or forced.
+                if (fullMatrix == null || forceRefresh) {
+                    fetchFullMatrix(symClean, isIndian, finalForceRefresh).onSuccess { fetchedMatrix ->
+                        fullMatrix = fetchedMatrix
+                        if (staticInfo == null && !fetchedMatrix.companyName.isNullOrEmpty()) {
+                            staticInfo = com.apexinvest.app.db.StockStaticEntity(
+                                symbol = symClean,
+                                companyName = fetchedMatrix.companyName,
+                                sector = fetchedMatrix.sector ?: "Unknown",
+                                industry = fetchedMatrix.industry ?: "Unknown"
+                            )
+                            staticDao.insertStaticInfo(staticInfo)
+                        }
+                        pushCurrentState(isComplete = false)
                     }
-                    pushCurrentState(isComplete = false)
                 }
             }
 
@@ -335,7 +357,11 @@ class StockDetailsRepository(
             } else {
                 fullCandles
             }
-            val candles = if (range == "1d") YahooParser.filterRollingWindow(symbol, regularCandles) else regularCandles
+            val candles = if (range == "1d") {
+                YahooParser.filterRollingWindow(symbol, regularCandles, yahooResponse, forcedMarketState = quoteDto.marketState)
+            } else {
+                regularCandles
+            }
 
             val finalCandles = if (range == "1d" && candles.isNotEmpty() && quoteDto.price > 0) {
                 val last = candles.last()

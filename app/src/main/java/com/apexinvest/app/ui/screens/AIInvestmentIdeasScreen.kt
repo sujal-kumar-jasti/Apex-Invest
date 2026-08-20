@@ -21,11 +21,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -82,6 +86,7 @@ import com.apexinvest.app.ui.components.glassCard
 import com.apexinvest.app.ui.navigation.Screen
 import com.apexinvest.app.ui.theme.BrandPurple
 import com.apexinvest.app.ui.theme.LocalAppColors
+import com.apexinvest.app.util.AppAction
 import com.apexinvest.app.util.guessCurrencyFromSymbol
 import com.apexinvest.app.viewmodel.AiUiState
 import com.apexinvest.app.viewmodel.InsightType
@@ -104,6 +109,7 @@ fun AIInvestmentIdeasScreen(
     onNavigate: (String) -> Unit,
     isBackEnabled: Boolean = false,
     isConnected: Boolean,
+    chatViewModel: com.apexinvest.app.viewmodel.ChatViewModel? = null
 ) {
     val aiState by portfolioViewModel.aiState.collectAsStateWithLifecycle()
     val thematicState by portfolioViewModel.thematicState.collectAsStateWithLifecycle()
@@ -114,6 +120,26 @@ fun AIInvestmentIdeasScreen(
     var themeInput by remember { mutableStateOf("") }
     var showTradeSheet by remember { mutableStateOf(value = false) }
     var stockToBuy by remember { mutableStateOf("") }
+
+    // Listen for global actions
+    LaunchedEffect(chatViewModel) {
+        chatViewModel?.actionDispatcher?.actions?.collect { action ->
+            when (action) {
+                is AppAction.StartPortfolioAudit -> {
+                    selectedFocus = "Portfolio"
+                    portfolioViewModel.generateIdeas(forceRefresh = true)
+                }
+                is AppAction.StartThematicFinder -> {
+                    selectedFocus = "Thematic"
+                    themeInput = action.theme
+                    if (action.theme.isNotBlank()) {
+                        portfolioViewModel.generateIdeas(theme = action.theme, forceRefresh = true)
+                    }
+                }
+                else -> {}
+            }
+        }
+    }
 
     // Transition delay
     var canRenderHeavyContent by rememberSaveable{ mutableStateOf(false) }
@@ -154,10 +180,18 @@ fun AIInvestmentIdeasScreen(
         BackHandler { onBack() }
     }
 
+    // Check if banner is visible
+    val uiMessage by portfolioViewModel.uiMessage.collectAsStateWithLifecycle()
+    val isTopBannerVisible = !isConnected || uiMessage != null
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(meshBrush)
+            .then(
+                if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                else Modifier
+            )
     ) {
         // Header
         CommonScreenHeader(
@@ -167,6 +201,26 @@ fun AIInvestmentIdeasScreen(
                 Column {
                     Text("Apex Invest Advisor", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
                     Text("Powered by AI Analysis", style = MaterialTheme.typography.labelSmall, color = BrandPurple, fontWeight = FontWeight.Bold)
+                }
+            },
+            trailingContent = {
+                val isThinking = if (selectedFocus == "Portfolio") aiState is AiUiState.Thinking else thematicState is AiUiState.Thinking
+                IconButton(
+                    onClick = {
+                        if (selectedFocus == "Portfolio") {
+                            portfolioViewModel.generateIdeas(forceRefresh = true)
+                        } else if (themeInput.isNotBlank()) {
+                            portfolioViewModel.generateIdeas(theme = themeInput, forceRefresh = true)
+                        }
+                    },
+                    enabled = !isThinking && isConnected && (selectedFocus == "Portfolio" || themeInput.isNotBlank())
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh",
+                        tint = if (isConnected) BrandPurple else Color.Gray,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
         )
@@ -198,6 +252,13 @@ fun AIInvestmentIdeasScreen(
         Box(modifier = Modifier.weight(1f)) {
             // Results
             if (canRenderHeavyContent) {
+                val retryAction = {
+                    if (selectedFocus == "Portfolio") {
+                        portfolioViewModel.generateIdeas(forceRefresh = true)
+                    } else if (themeInput.isNotBlank()) {
+                        portfolioViewModel.generateIdeas(theme = themeInput, forceRefresh = true)
+                    }
+                }
                 AnimatedContent(
                     targetState = selectedFocus,
                     transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
@@ -208,7 +269,9 @@ fun AIInvestmentIdeasScreen(
                             state = aiState,
                             introText = "I have analyzed your holdings. Here is your personalized strategy.",
                             isDark = isDark,
-                            onNavigate = onNavigate
+                            onNavigate = onNavigate,
+                            onThemeSelected = { themeInput = it; portfolioViewModel.generateIdeas(theme = it) },
+                            onRetry = retryAction
                         ) { symbol -> stockToBuy = symbol; showTradeSheet = true }
                     } else {
                         Column {
@@ -235,11 +298,14 @@ fun AIInvestmentIdeasScreen(
                                 )
                             )
                             Spacer(Modifier.height(12.dp))
+                            val displayTheme = themeInput.ifBlank { "Selected Theme" }
                             AiResultsList(
                                 state = thematicState,
-                                introText = "Generating high-conviction picks for '$themeInput'...",
+                                introText = "Analysis for '$displayTheme'",
                                 isDark = isDark,
-                                onNavigate = onNavigate
+                                onNavigate = onNavigate,
+                                onThemeSelected = { themeInput = it; portfolioViewModel.generateIdeas(theme = it) },
+                                onRetry = retryAction
                             ) { symbol -> stockToBuy = symbol; showTradeSheet = true }
                         }
                     }
@@ -254,6 +320,7 @@ fun AIInvestmentIdeasScreen(
             ModalBottomSheet(
                 onDismissRequest = { showTradeSheet = false },
                 containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 tonalElevation = 8.dp,
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ) {
@@ -274,11 +341,11 @@ fun AIInvestmentIdeasScreen(
 }
 
 @Composable
-fun AiResultsList(state: AiUiState, introText: String, isDark: Boolean, onNavigate: (String) -> Unit, onBuy: (String) -> Unit) {
+fun AiResultsList(state: AiUiState, introText: String, isDark: Boolean, onNavigate: (String) -> Unit, onThemeSelected: (String) -> Unit, onRetry: () -> Unit, onBuy: (String) -> Unit) {
     Box(modifier = Modifier.fillMaxSize()) {
         when (state) {
             is AiUiState.Thinking -> PremiumThinkingAnimation()
-            is AiUiState.Error -> ErrorView(state.message)
+            is AiUiState.Error -> ErrorView(state.message, onRetry)
             is AiUiState.Success -> {
                 LazyColumn(
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 140.dp),
@@ -326,7 +393,7 @@ fun AiResultsList(state: AiUiState, introText: String, isDark: Boolean, onNaviga
                     Icon(Icons.Default.AutoAwesome, null, tint = BrandPurple.copy(alpha = 0.5f), modifier = Modifier.size(64.dp))
                     Spacer(Modifier.height(16.dp))
                     Text("Unlock Global Insights", color = if(isDark) Color.White else Color.Black, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Enter a market theme or asset class to get AI-powered recommendations.", color = Color.Gray, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text("Enter a market theme or asset class to get AI-powered recommendations.", color = if(isDark) Color.Gray else Color.DarkGray, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     
                     Spacer(Modifier.height(32.dp))
                     
@@ -334,13 +401,13 @@ fun AiResultsList(state: AiUiState, introText: String, isDark: Boolean, onNaviga
                     Spacer(Modifier.height(12.dp))
                     
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemePill("AI Revolution", isDark) { onBuy("Artificial Intelligence") }
-                        ThemePill("Green Energy", isDark) { onBuy("Renewable Energy") }
+                        ThemePill("AI Revolution", isDark) { onThemeSelected("Artificial Intelligence") }
+                        ThemePill("Green Energy", isDark) { onThemeSelected("Renewable Energy") }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemePill("Semiconductors", isDark) { onBuy("Semiconductors") }
-                        ThemePill("Fintech", isDark) { onBuy("Financial Technology") }
+                        ThemePill("Semiconductors", isDark) { onThemeSelected("Semiconductors") }
+                        ThemePill("Fintech", isDark) { onThemeSelected("Financial Technology") }
                     }
                 }
             }
@@ -373,7 +440,7 @@ fun PremiumThinkingAnimation() {
 @Composable
 fun GlassyFocusButton(label: String, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier, isDark: Boolean) {
     val containerColor = if (isSelected) BrandPurple else MaterialTheme.colorScheme.surface.copy(alpha = if(isDark) GlassAlphaDark else GlassAlphaLight)
-    val contentColor = if (isSelected) Color.White else Color.White
+    val contentColor = if (isSelected) Color.White else (if (isDark) Color.White else Color.Black)
 
     Box(
         modifier = modifier
@@ -489,12 +556,23 @@ private fun RowScope.ThemePill(label: String, isDark: Boolean, onClick: () -> Un
 }
 
 @Composable
-fun ErrorView(message: String) {
+fun ErrorView(message: String, onRetry: (() -> Unit)? = null) {
     Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Default.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(48.dp))
             Spacer(Modifier.height(16.dp))
             Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
+            if (onRetry != null) {
+                Spacer(Modifier.height(24.dp))
+                androidx.compose.material3.Button(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.1f), contentColor = MaterialTheme.colorScheme.error),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
+                ) {
+                    Text("Retry", fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }

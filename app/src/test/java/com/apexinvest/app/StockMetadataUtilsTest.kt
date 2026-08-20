@@ -19,6 +19,12 @@ class StockMetadataUtilsTest {
         assertEquals("USD", StockMetadataUtils.getExchangeInfo("AAPL").currency)
         assertEquals("NASDAQ", StockMetadataUtils.getExchangeInfo("AAPL").tvPrefix)
         assertEquals("America/New_York", StockMetadataUtils.getExchangeInfo("AAPL").timezone)
+
+        // Nikkei 225
+        val nikkei = StockMetadataUtils.getExchangeInfo("^N225")
+        assertEquals("Nikkei 225", nikkei.name)
+        assertEquals("15:30", nikkei.closeTime)
+        assertEquals("11:30", nikkei.lunchStart)
     }
 
     @Test
@@ -33,10 +39,10 @@ class StockMetadataUtilsTest {
 
     @Test
     fun testTradingViewSymbol() {
-        assertEquals("RELIANCE.NS:NSE", StockMetadataUtils.getTradingViewSymbol("RELIANCE.NS"))
-        assertEquals("AAPL:NASDAQ", StockMetadataUtils.getTradingViewSymbol("AAPL"))
-        assertEquals("BAZA3.SA:BMFBOVESPA", StockMetadataUtils.getTradingViewSymbol("BAZA3.SA"))
-        assertEquals("1322.T:TSE", StockMetadataUtils.getTradingViewSymbol("1322.T"))
+        assertEquals("RELIANCE.NS:NSE", StockMetadataUtils.getFormattedSymbol("RELIANCE.NS"))
+        assertEquals("AAPL:NASDAQ", StockMetadataUtils.getFormattedSymbol("AAPL"))
+        assertEquals("BAZA3.SA:BMFBOVESPA", StockMetadataUtils.getFormattedSymbol("BAZA3.SA"))
+        assertEquals("1322.T:TSE", StockMetadataUtils.getFormattedSymbol("1322.T"))
     }
 
     @Test

@@ -40,7 +40,12 @@ data class WatchlistEntity(
     val lastPrice: Double = 0.0,
     val dailyChange: Double = 0.0,
     val changePercent: Double = 0.0,
-    val previousClose: Double = 0.0 // Stored for daily gain calculations
+    val previousClose: Double = 0.0,
+    val preMarketPrice: Double? = null,
+    val preMarketChange: Double? = null,
+    val postMarketPrice: Double? = null,
+    val postMarketChange: Double? = null,
+    val marketState: String? = null
 )
 
 // Helper model

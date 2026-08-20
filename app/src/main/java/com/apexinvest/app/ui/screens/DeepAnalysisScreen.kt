@@ -4,6 +4,11 @@ import android.app.Activity
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,9 +33,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -93,7 +100,8 @@ fun DeepAnalysisScreen(
     onBack: () -> Unit,
     isConnected: Boolean
 ) {
-    val analysisState by predictionViewModel.analysisState.collectAsState()
+    // Use collectAsStateWithLifecycle for better lifecycle management
+    val analysisState by predictionViewModel.analysisState.collectAsStateWithLifecycle()
     val view = LocalView.current
     val surfaceColor = MaterialTheme.colorScheme.surface
     val isDark = remember(surfaceColor) { surfaceColor.luminance() < 0.5f }
@@ -135,18 +143,42 @@ fun DeepAnalysisScreen(
                     Text(symbol, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge)
                     Text("Advanced Analysis Engine", color = BrandPurple, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                 }
+            },
+            trailingContent = {
+                val isLoading = analysisState is AnalysisState.Loading
+                IconButton(
+                    onClick = { predictionViewModel.analyzeStock(symbol, forceRefresh = true) },
+                    enabled = !isLoading && isConnected
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh",
+                        tint = if (isConnected) BrandPurple else Color.Gray,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         )
 
         Box(modifier = Modifier.weight(1f)) {
             val state = analysisState
 
-            AnimatedContent(targetState = state, label = "AnalysisStateTransition") { targetState ->
-                when (targetState) {
-                    is AnalysisState.Loading -> {
-                        if (targetState.data != null) {
-                            AnalysisContent(targetState.data, isDark)
-                        } else {
+            // HIGH-STABILITY UI: If we have ANY data (Success or background Loading), 
+            // show the content immediately without transition animations to prevent "blinking".
+            if (state is AnalysisState.Success || (state is AnalysisState.Loading && state.data != null)) {
+                val data = if (state is AnalysisState.Success) state.data else (state as AnalysisState.Loading).data!!
+                AnalysisContent(data, isDark)
+            } else {
+                // Only animate transitions for truly "empty" states (Loading -> Error, etc)
+                AnimatedContent(
+                    targetState = state,
+                    label = "EmptyStateTransition",
+                    transitionSpec = {
+                        fadeIn(animationSpec = tween(300)).togetherWith(fadeOut(animationSpec = tween(200)))
+                    }
+                ) { targetState ->
+                    when (targetState) {
+                        is AnalysisState.Loading -> {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     CircularProgressIndicator(color = BrandPurple, strokeWidth = 3.dp)
@@ -155,12 +187,8 @@ fun DeepAnalysisScreen(
                                 }
                             }
                         }
-                    }
-                    is AnalysisState.Error -> {
-                        val appColors = LocalAppColors.current
-                        if (targetState.data != null) {
-                            AnalysisContent(targetState.data, isDark)
-                        } else {
+                        is AnalysisState.Error -> {
+                            val appColors = LocalAppColors.current
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
                                     Text(targetState.message, color = appColors.trendRed, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -176,14 +204,12 @@ fun DeepAnalysisScreen(
                                 }
                             }
                         }
-                    }
-                    is AnalysisState.Success -> {
-                        AnalysisContent(targetState.data, isDark)
-                    }
-                    is AnalysisState.Idle -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = BrandPurple)
+                        is AnalysisState.Idle -> {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = BrandPurple)
+                            }
                         }
+                        else -> { /* Handled above */ }
                     }
                 }
             }

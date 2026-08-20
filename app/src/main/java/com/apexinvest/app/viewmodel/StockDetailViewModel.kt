@@ -12,7 +12,10 @@ import com.apexinvest.app.data.PortfolioRepository
 import com.apexinvest.app.data.StockEntity
 import com.apexinvest.app.data.WatchlistEntity
 import com.apexinvest.app.data.remote.TradingViewWebSocketClient
+import com.apexinvest.app.data.repository.MarketDataRepository
 import com.apexinvest.app.data.repository.StockDetailsRepository
+import com.apexinvest.app.data.repository.TransactionRepository
+import com.apexinvest.app.data.repository.WatchlistRepository
 import com.apexinvest.app.data.util.SessionPriceCache
 import com.apexinvest.app.util.StockMetadataUtils
 import com.apexinvest.app.utils.SessionManager
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -46,6 +50,9 @@ sealed class FinancialsUiState {
 class StockDetailViewModel(
     private val stockDetailsRepository: StockDetailsRepository,
     private val portfolioRepository: PortfolioRepository,
+    private val watchlistRepository: WatchlistRepository,
+    private val marketDataRepository: MarketDataRepository,
+    private val transactionRepository: TransactionRepository,
     private val sessionManager: SessionManager,
     private val tradingViewWebSocketClient: TradingViewWebSocketClient
 ) : ViewModel() {
@@ -77,7 +84,7 @@ class StockDetailViewModel(
 
     val portfolioStocks: StateFlow<List<StockEntity>> = portfolioRepository.allPortfolioStocks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-    val watchlistStocks: StateFlow<List<WatchlistEntity>> = portfolioRepository.allWatchlistStocks
+    val watchlistStocks: StateFlow<List<WatchlistEntity>> = watchlistRepository.allWatchlistStocks
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private var lastDbWriteTime: Long = 0
@@ -110,7 +117,12 @@ class StockDetailViewModel(
                 val isRecentLocalTick = (System.currentTimeMillis() - lastPriceTickTime) < 1000
                 
                 if (ticker.equals(update.symbol, ignoreCase = true) && !isRecentLocalTick) {
-                    applyLivePriceUpdate(update.symbol, update.price, marketState = "REGULAR")
+                    applyLivePriceUpdate(
+                        update.symbol, update.price, 
+                        prePrice = update.prePrice, preChange = update.preChange,
+                        postPrice = update.postPrice, postChange = update.postChange,
+                        marketState = update.marketState ?: "REGULAR"
+                    )
                 }
             }
         }
@@ -145,19 +157,25 @@ class StockDetailViewModel(
         val currentState = _stockDetailState.value as? StockDetailState.Success
         val currentData = currentState?.data
 
-        // Full reload required on symbol change
+        // Check if symbol changed
         if (currentData?.ticker?.uppercase(Locale.ROOT) != normalizedSymbol) {
-            _stockDetailState.value = StockDetailState.Loading
-            _financialsState.value = FinancialsUiState.Loading
-
             viewModelScope.launch(Dispatchers.Default) {
-                // Check shared session cache
+                // Check if we have cached data before showing full Loading state
                 val sessionData = SessionPriceCache.get(normalizedSymbol)
-                
                 val ramSparkline = portfolioRepository.getCachedSparklineSync(normalizedSymbol)
                 
-                val localStock = portfolioStocks.value.find { it.symbol.uppercase() == normalizedSymbol }
-                val localWatch = watchlistStocks.value.find { it.symbol.uppercase() == normalizedSymbol }
+                // Fetch directly from DB to avoid StateFlow initialization delay
+                val localStock = portfolioRepository.allPortfolioStocks.first().find { it.symbol.uppercase() == normalizedSymbol }
+                val localWatch = watchlistRepository.allWatchlistStocks.first().find { it.symbol.uppercase() == normalizedSymbol }
+
+                val hasAnyData = sessionData != null || ramSparkline.isNotEmpty() || localStock != null || localWatch != null
+                
+                // Only set hard Loading if we have absolutely nothing
+                if (!hasAnyData) {
+                    _stockDetailState.value = StockDetailState.Loading
+                }
+                
+                _financialsState.value = FinancialsUiState.Loading
 
                 val initialPrice = sessionData?.price ?: ramSparkline.lastOrNull() ?: localStock?.currentPrice ?: localWatch?.lastPrice ?: 0.0
                 val initialChange = sessionData?.change ?: localStock?.dailyChange ?: localWatch?.dailyChange ?: 0.0
@@ -169,7 +187,12 @@ class StockDetailViewModel(
                         priceLast = initialPrice, priceOpen = null, priceHigh = initialPrice, priceLow = initialPrice,
                         changePct1D = initialPercent, changeAbsolute1D = initialChange, high52Week = null, low52Week = null,
                         volumeCurrent = null, tradedValueDaily = null, avgVolume10D = null, avgVolume30D = null,
-                        avgVolume90D = null, relativeVolume10D = null, beta1Y = null, beta5Y = null
+                        avgVolume90D = null, relativeVolume10D = null, beta1Y = null, beta5Y = null,
+                        preMarketPrice = localStock?.preMarketPrice ?: localWatch?.preMarketPrice,
+                        preMarketChange = localStock?.preMarketChange ?: localWatch?.preMarketChange,
+                        postMarketPrice = localStock?.postMarketPrice ?: localWatch?.postMarketPrice,
+                        postMarketChange = localStock?.postMarketChange ?: localWatch?.postMarketChange,
+                        marketState = localStock?.marketState ?: localWatch?.marketState
                     )
                     _livePricing.value = updatedPricing
                 }
@@ -249,18 +272,24 @@ class StockDetailViewModel(
 
     fun loadCurrentPrice(symbol: String, forceNetwork: Boolean = false) {
         val normalizedSymbol = symbol.uppercase(Locale.ROOT).trim()
-        Log.d("StockDetailVM", "loadCurrentPrice: $normalizedSymbol, force: $forceNetwork")
+        
+        // STABILITY FIX: Pass a long placeholder to hit the Fast Ticker path in repository
+        // and bypass CDN caching for heavy 2d charts.
+        val candlesPlaceholder = if (_activeCandles.value.isNotEmpty()) "X".repeat(400) else ""
+
         viewModelScope.launch(Dispatchers.Default) {
             try {
-                val freshLiveDto = portfolioRepository.fetchLivePriceOnly(normalizedSymbol, forceNetwork = forceNetwork)
+                val freshLiveDto = marketDataRepository.fetchLivePriceOnly(
+                    normalizedSymbol, 
+                    forceNetwork = forceNetwork, 
+                    cachedCandlesJson = candlesPlaceholder, 
+                    cachedTimestamp = lastPriceTickTime
+                )
                 if (freshLiveDto != null && (freshLiveDto.price > 0.0)) {
-                    Log.d("StockDetailVM", "loadCurrentPrice result for $normalizedSymbol: ${freshLiveDto.price}, state=${freshLiveDto.marketState}")
                     updateUiWithLivePrice(normalizedSymbol, freshLiveDto.price, freshLiveDto.open, freshLiveDto.dayHigh, freshLiveDto.dayLow,
                         prePrice = freshLiveDto.prePrice, preChange = freshLiveDto.preChange,
                         postPrice = freshLiveDto.postPrice, postChange = freshLiveDto.postChange,
                         marketState = freshLiveDto.marketState)
-                } else {
-                    Log.w("StockDetailVM", "loadCurrentPrice: Got null or 0 price for $normalizedSymbol")
                 }
             } catch (e: Exception) {
                 Log.e("StockDetailVM", "loadCurrentPrice error for $normalizedSymbol", e)
@@ -273,11 +302,14 @@ class StockDetailViewModel(
         wsJob?.cancel()
         pollingJob?.cancel()
 
+        // 1. Immediate fetch to get current state (Regular/Pre/Post/Closed)
+        loadCurrentPrice(normalizedSymbol, forceNetwork = true)
+
         val (isOpen, status) = StockMetadataUtils.isMarketOpen(normalizedSymbol)
         val isExtended = StockMetadataUtils.isExtendedMarketActive(normalizedSymbol)
 
         if (isOpen) {
-            Log.d("StockDetailVM", "Starting Live Updates for $normalizedSymbol ($status)")
+            Log.d("StockDetailVM", "Market Open ($status): Connecting to WebSocket")
             tradingViewWebSocketClient.connect(normalizedSymbol)
             wsJob = viewModelScope.launch {
                 tradingViewWebSocketClient.livePrice.collect { price ->
@@ -285,21 +317,33 @@ class StockDetailViewModel(
                 }
             }
         } else if (isExtended) {
-            Log.d("StockDetailVM", "Market Closed but Extended Hours Active for $normalizedSymbol. Starting Polling.")
+            // MARKET IN PRE/POST SESSION: Continue polling for active price moves
+            Log.d("StockDetailVM", "Market in Extended Hours: Starting high-frequency price polling")
             startPollingUpdates(normalizedSymbol)
         } else {
-            Log.i("StockDetailVM", "Market & Extended Hours Closed for $normalizedSymbol: $status")
+            // MARKET FULLY CLOSED (Middle of night/Weekend): 
+            // We already did 1 fetch above to get the final prices. Now we stop to save battery/network.
+            Log.d("StockDetailVM", "Market Fully Closed ($status): Using cached/static data. No polling.")
+            tradingViewWebSocketClient.disconnect()
         }
+    }
+
+    /**
+     * Re-triggers updates when the app comes back from background
+     */
+    fun onAppResumed(symbol: String) {
+        Log.d("StockDetailVM", "App resumed: Restarting updates for $symbol")
+        startLiveUpdates(symbol)
     }
 
     private fun startPollingUpdates(symbol: String) {
         pollingJob = viewModelScope.launch {
             while (isActive) {
-                // Fetch latest price
+                // Fetch latest price (Force network and bypass internal repository caching)
                 loadCurrentPrice(symbol, forceNetwork = true)
                 
-                // Polling interval
-                delay(8.seconds)
+                // Real-time interval: 5 seconds for active sessions
+                delay(5.seconds)
             }
         }
     }
@@ -340,7 +384,10 @@ class StockDetailViewModel(
             val change = if (prevClose > 0.0) price - prevClose else 0.0
             val pct = if (prevClose > 0.0) (change / prevClose) * 100.0 else 0.0
             
-            portfolioRepository.updatePriceRAM(symbol, price, change, pct, prevClose)
+            portfolioRepository.updatePriceRAM(
+                symbol, price, change, pct, prevClose, marketState,
+                prePrice = prePrice, preChange = preChange, postPrice = postPrice, postChange = postChange
+            )
         }
 
         applyLivePriceUpdate(symbol, price, open, high, low, prePrice, preChange, postPrice, postChange, marketState)
@@ -393,37 +440,44 @@ class StockDetailViewModel(
             val currentData = currentState?.data ?: return@launch
             val pricing = currentData.marketPricing
 
-            // Memory check
+            // Determine if this is an extended hours update
+            val isExtended = marketState != null && marketState != "REGULAR" && marketState != "ACTIVE"
+            
+            // Memory check for calculations
             val localStock = portfolioStocks.value.find { it.symbol.equals(symbol, ignoreCase = true) }
             val localWatch = watchlistStocks.value.find { it.symbol.equals(symbol, ignoreCase = true) }
             val prevClose = localStock?.previousClose ?: localWatch?.previousClose ?: pricing?.previousClose ?: 0.0
 
-            val finalChange = if (prevClose > 0.0) price - prevClose else 0.0
+            // Regular Market Price (Left Column)
+            val finalPrice = price 
+            val finalChange = if (prevClose > 0.0) finalPrice - prevClose else 0.0
             val finalChangePercent = if (prevClose > 0.0) (finalChange / prevClose) * 100.0 else 0.0
 
             // Throttle DB writes
             val currentTime = System.currentTimeMillis()
-            if (currentTime - lastDbWriteTime > 5000) {
+            if (currentTime - lastDbWriteTime > 5000 && !isExtended) {
                 launch(Dispatchers.IO) {
-                    portfolioRepository.updateStockPricesInDb(symbol, price, finalChange, finalChangePercent, prevClose)
+                    portfolioRepository.updateStockPricesInDb(symbol, finalPrice, finalChange, finalChangePercent, prevClose)
                 }
                 lastDbWriteTime = currentTime
             }
 
             val finalOpen = if (open != null && open > 0.0) open else pricing?.priceOpen ?: 0.0
-            val finalHigh = if (high != null && high > 0.0) high else max(pricing?.priceHigh ?: 0.0, price)
+            val finalHigh = if (high != null && high > 0.0) high else max(pricing?.priceHigh ?: 0.0, finalPrice)
             val finalFocusLow = pricing?.priceLow ?: 0.0
-            val finalLow = if (low != null && low > 0.0) low else if (finalFocusLow > 0.0) min(finalFocusLow, price) else price
+            val finalLow = if (low != null && low > 0.0) low else if (finalFocusLow > 0.0) min(finalFocusLow, finalPrice) else finalPrice
 
             val updatedPricing = pricing?.copy(
-                priceLast = price,
+                priceLast = finalPrice,
                 changeAbsolute1D = finalChange,
                 changePct1D = finalChangePercent,
                 priceOpen = finalOpen, priceHigh = finalHigh, priceLow = finalLow,
-                preMarketPrice = prePrice ?: existing?.preMarketPrice ?: pricing.preMarketPrice,
-                preMarketChange = preChange ?: existing?.preMarketChange ?: pricing.preMarketChange,
-                postMarketPrice = postPrice ?: existing?.postMarketPrice ?: pricing.postMarketPrice,
-                postMarketChange = postChange ?: existing?.postMarketChange ?: pricing.postMarketChange,
+                // PERSISTENCE FIX: Prioritize existing cached extended data if the new update is missing it.
+                // Only fallback to 'price' if we have absolutely nothing else and we are currently in that market state.
+                preMarketPrice = prePrice ?: existing?.preMarketPrice ?: pricing.preMarketPrice ?: (if (marketState?.contains("PRE") == true) price else null),
+                preMarketChange = preChange ?: existing?.preMarketChange ?: pricing.preMarketChange ?: (if (marketState?.contains("PRE") == true) (price - prevClose) else null),
+                postMarketPrice = postPrice ?: existing?.postMarketPrice ?: pricing.postMarketPrice ?: (if (marketState?.contains("POST") == true) price else null),
+                postMarketChange = postChange ?: existing?.postMarketChange ?: pricing.postMarketChange ?: (if (marketState?.contains("POST") == true) (price - pricing.priceLast.let { if (it != null && it > 0.0) it else price }) else null),
                 marketState = marketState ?: existing?.marketState ?: pricing.marketState
             ) ?: MarketPricing(
                 priceLast = price, priceOpen = finalOpen, priceHigh = finalHigh, priceLow = finalLow,
@@ -443,7 +497,9 @@ class StockDetailViewModel(
             // Smoothly update the last candle point
             if (_selectedRange.value == "1D" && _activeCandles.value.isNotEmpty()) {
                 val (isRegularOpen, _) = StockMetadataUtils.isMarketOpen(symbol)
-                if (isRegularOpen) {
+                // Only update the candle chart if regular market is open.
+                // Pre/Post updates should only affect the Header, not the daily chart.
+                if (isRegularOpen && !isExtended) {
                     val currentList = _activeCandles.value.toMutableList()
                     val lastCandle = currentList.last()
                     if (price != lastCandle.close) {
@@ -461,7 +517,7 @@ class StockDetailViewModel(
     }
 
     fun searchStocks(query: String) {
-        viewModelScope.launch(Dispatchers.IO) { _searchResults.value = portfolioRepository.searchStocks(query) }
+        viewModelScope.launch(Dispatchers.IO) { _searchResults.value = marketDataRepository.searchStocks(query) }
     }
 
     fun clearTradeMessage() { _tradeStatusMessage.value = null }
@@ -479,8 +535,8 @@ class StockDetailViewModel(
             val type = if (isBuy) com.apexinvest.app.data.TransactionType.BUY else com.apexinvest.app.data.TransactionType.SELL
 
             try {
-                portfolioRepository.recordTrade(sym, type, quantity, currentPrice, "USD")
-                _tradeStatusMessage.value = if (isBuy) "" else "Sold ${String.format(Locale.US, "%.2f", quantity)} shares"
+                transactionRepository.recordTrade(sym, type, quantity, currentPrice, "USD")
+                _tradeStatusMessage.value = if (isBuy) "Bought ${String.format(Locale.US, "%.2f", quantity)} shares" else "Sold ${String.format(Locale.US, "%.2f", quantity)} shares"
             } catch (e: Exception) {
                 _tradeStatusMessage.value = "Trade Failed: ${e.message}"
             }

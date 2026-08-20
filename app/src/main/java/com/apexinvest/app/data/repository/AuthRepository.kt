@@ -3,6 +3,7 @@ package com.apexinvest.app.data.repository
 import android.util.Base64
 import android.util.Log
 import com.apexinvest.app.api.ApexAuthApiService
+import com.apexinvest.app.api.EmailVerificationApiService
 import com.apexinvest.app.api.models.AuthRequest
 import com.apexinvest.app.api.models.ChangePasswordRequest
 import com.apexinvest.app.api.models.ForgotPasswordRequest
@@ -16,8 +17,8 @@ import org.json.JSONObject
 
 class AuthRepository(
     private val apiService: ApexAuthApiService,
+    private val verificationApi: EmailVerificationApiService,
     private val sessionManager: SessionManager
-    // Removed DAO dependencies here since PortfolioRepository handles DB operations
 ) {
 
     // --- JWT DECODER ---
@@ -57,7 +58,7 @@ class AuthRepository(
 
                 Result.success("Google login successful")
             } else {
-                val errorMsg = response.errorBody()?.string() ?: "Google login failed"
+                val errorMsg = parseError(response.errorBody()?.string())
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
@@ -79,7 +80,7 @@ class AuthRepository(
             if (response.isSuccessful) {
                 Result.success(response.body()?.message ?: "Password updated")
             } else {
-                Result.failure(Exception(response.errorBody()?.string() ?: "Update failed"))
+                Result.failure(Exception(parseError(response.errorBody()?.string())))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -94,7 +95,7 @@ class AuthRepository(
             if (response.isSuccessful) {
                 Result.success(response.body()?.message ?: "OTP sent to your email")
             } else {
-                Result.failure(Exception(response.errorBody()?.string() ?: "Registration failed"))
+                Result.failure(Exception(parseError(response.errorBody()?.string())))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -118,7 +119,7 @@ class AuthRepository(
 
                 Result.success("Verification successful")
             } else {
-                Result.failure(Exception(response.errorBody()?.string() ?: "Invalid OTP"))
+                Result.failure(Exception(parseError(response.errorBody()?.string())))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -144,7 +145,7 @@ class AuthRepository(
                 // FIX: Removed performFullCloudSync(). PortfolioViewModel handles this now.
                 Result.success("Login successful")
             } else {
-                val errorMsg = response.errorBody()?.string() ?: "Login failed"
+                val errorMsg = parseError(response.errorBody()?.string())
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
@@ -160,7 +161,7 @@ class AuthRepository(
             if (response.isSuccessful) {
                 Result.success(response.body()?.message ?: "OTP sent to your email")
             } else {
-                Result.failure(Exception(response.errorBody()?.string() ?: "Request failed"))
+                Result.failure(Exception(parseError(response.errorBody()?.string())))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -173,7 +174,7 @@ class AuthRepository(
             if (response.isSuccessful) {
                 Result.success(response.body()?.message ?: "Password updated successfully")
             } else {
-                Result.failure(Exception(response.errorBody()?.string() ?: "Reset failed"))
+                Result.failure(Exception(parseError(response.errorBody()?.string())))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -189,7 +190,7 @@ class AuthRepository(
             if (response.isSuccessful) {
                 Result.success(Unit)
             } else {
-                val errorMsg = response.errorBody()?.string() ?: "Failed to delete account from server"
+                val errorMsg = parseError(response.errorBody()?.string())
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
@@ -198,6 +199,38 @@ class AuthRepository(
     }
 
     // --- SESSION & CLEANUP ---
+
+    suspend fun verifyEmailExists(email: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val response = verificationApi.verifyEmail(email)
+            if (response.isSuccessful && response.body() != null) {
+                val data = response.body()?.data
+                if (data != null) {
+                    // Strictest possible check for deliverability and host existence
+                    val isReal = data.deliverable && data.host_exists && data.regex
+                    if (!isReal) {
+                        Result.success(false)
+                    } else {
+                        Result.success(true)
+                    }
+                } else Result.success(false) // If no data, assume invalid for strictness
+            } else {
+                Result.success(true) // Fallback to true if API is down to avoid blocking users entirely, but this is a tradeoff
+            }
+        } catch (e: Exception) {
+            Result.success(true) // Don't block registration if verification service fails
+        }
+    }
+
+    private fun parseError(errorBody: String?): String {
+        if (errorBody.isNullOrBlank()) return "An unexpected error occurred"
+        return try {
+            val json = JSONObject(errorBody)
+            json.optString("error", json.optString("message", json.optString("msg", "Error processing request")))
+        } catch (e: Exception) {
+            "Error: $errorBody"
+        }
+    }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
         Log.d("AuthRepo", "Logging out and clearing session...")

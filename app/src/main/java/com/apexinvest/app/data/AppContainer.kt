@@ -8,20 +8,29 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.apexinvest.app.api.AdvancedStockApiService
 import com.apexinvest.app.api.ApexAuthApiService
 import com.apexinvest.app.api.CurrencyApiService
+import com.apexinvest.app.api.EmailVerificationApiService
 import com.apexinvest.app.api.GlobalStockApiService
 import com.apexinvest.app.api.IdeasApi
 import com.apexinvest.app.api.PredictionApiService
 import com.apexinvest.app.api.StockApiService
 import com.apexinvest.app.api.TradingViewStockApiService
 import com.apexinvest.app.api.YahooFinanceApiService
+import com.apexinvest.app.api.util.TradingViewInterceptor
 import com.apexinvest.app.api.util.YahooAuthInterceptor
 import com.apexinvest.app.api.util.YahooAuthManager
 import com.apexinvest.app.data.remote.ApexInvestApiService
 import com.apexinvest.app.data.remote.TradingViewWebSocketClient
+import com.apexinvest.app.data.repository.AiAnalysisRepository
 import com.apexinvest.app.data.repository.AuthRepository
+import com.apexinvest.app.data.repository.MarketDataRepository
 import com.apexinvest.app.data.repository.MarketRepository
 import com.apexinvest.app.data.repository.NotificationRepository
+import com.apexinvest.app.data.repository.PortfolioStatsRepository
+import com.apexinvest.app.data.repository.PortfolioSyncRepository
 import com.apexinvest.app.data.repository.StockDetailsRepository
+import com.apexinvest.app.data.repository.TransactionRepository
+import com.apexinvest.app.data.repository.WatchlistRepository
+import com.apexinvest.app.data.util.WidgetUpdaterService
 import com.apexinvest.app.db.AppDatabase
 import com.apexinvest.app.service.FinancialNotificationService
 import com.apexinvest.app.utils.SessionManager
@@ -29,13 +38,15 @@ import com.apexinvest.app.viewmodel.ExploreViewModel
 import com.apexinvest.app.viewmodel.PortfolioViewModel
 import com.apexinvest.app.viewmodel.PredictionViewModel
 import com.apexinvest.app.viewmodel.StockDetailViewModel
+import com.google.gson.Gson
+import com.google.gson.GsonBuilder
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
-class AppContainer(context: Context) {
+class AppContainer(private val context: Context) {
 
     private val database by lazy { AppDatabase.getDatabase(context) }
     private val prefs: SharedPreferences by lazy { context.getSharedPreferences("apex_invest_prefs", Context.MODE_PRIVATE) }
@@ -147,8 +158,10 @@ class AppContainer(context: Context) {
 
     private val tradingViewRetrofit by lazy {
         Retrofit.Builder()
-            .baseUrl("https://swapna7899-stockdetails.hf.space/")
-            .client(sharedOkHttpClient)
+            .baseUrl("https://symbol-search.tradingview.com/")
+            .client(sharedOkHttpClient.newBuilder()
+                .addInterceptor(TradingViewInterceptor())
+                .build())
             .addConverterFactory(GsonConverterFactory.create())
             .build()
     }
@@ -172,6 +185,15 @@ class AppContainer(context: Context) {
     }
     val ideasApi: IdeasApi by lazy { ideasRetrofit.create(IdeasApi::class.java) }
 
+    private val verificationRetrofit by lazy {
+        Retrofit.Builder()
+            .baseUrl("https://api.eva.pingutil.com/v1/")
+            .client(sharedOkHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+    val emailVerificationApi: EmailVerificationApiService by lazy { verificationRetrofit.create(EmailVerificationApiService::class.java) }
+
     private val currencyRetrofit by lazy {
         Retrofit.Builder()
             .baseUrl("https://api.exchangerate-api.com/v4/")
@@ -188,15 +210,92 @@ class AppContainer(context: Context) {
     val authRepository by lazy {
         AuthRepository(
             apiService = authApiService,
+            verificationApi = emailVerificationApi,
             sessionManager = sessionManager
         )
     }
 
-    val marketRepository by lazy { MarketRepository(apexInvestApiService) }
+    val marketRepository by lazy { MarketRepository(apexInvestApiService, yahooFinanceApiService) }
 
     val notificationRepository by lazy { NotificationRepository(database.notificationDao()) }
     val financialNotificationService by lazy { FinancialNotificationService(context, notificationRepository) }
     val appDatabase by lazy { database }
+
+    val gson: Gson by lazy { GsonBuilder().create() }
+
+    val marketDataRepository by lazy {
+        MarketDataRepository(
+            yahooFinanceApiService = yahooFinanceApiService,
+            tradingViewApiService = tradingViewStockApiService,
+            currencyApiService = currencyService,
+            gson = gson
+        )
+    }
+
+    val aiAnalysisRepository by lazy {
+        AiAnalysisRepository(
+            predictionApiService = predictionApiService,
+            ideasApi = ideasApi,
+            analysisCacheDao = database.analysisCacheDao(),
+            gson = gson
+        )
+    }
+
+    val widgetUpdaterService by lazy {
+        WidgetUpdaterService(
+            context = context,
+            gson = gson
+        )
+    }
+
+    val watchlistRepository by lazy {
+        WatchlistRepository(
+            watchlistDao = database.watchlistDao(),
+            marketDataRepository = marketDataRepository,
+            authApiService = authApiService,
+            sessionManager = sessionManager
+        )
+    }
+
+    val transactionRepository by lazy {
+        TransactionRepository(
+            transactionDao = database.transactionDao(),
+            portfolioDao = database.portfolioDao(),
+            portfolioRepository = portfolioRepository,
+            portfolioSyncRepository = portfolioSyncRepository,
+            portfolioStatsRepository = portfolioStatsRepository,
+            analysisCacheDao = database.analysisCacheDao(),
+            authApiService = authApiService,
+            sessionManager = sessionManager
+        )
+    }
+
+    val portfolioSyncRepository by lazy {
+        PortfolioSyncRepository(
+            portfolioDao = database.portfolioDao(),
+            watchlistDao = database.watchlistDao(),
+            transactionDao = database.transactionDao(),
+            stockCacheDao = database.stockCacheDao(),
+            analysisCacheDao = database.analysisCacheDao(),
+            sessionManager = sessionManager,
+            authApiService = authApiService,
+            marketDataRepository = marketDataRepository,
+            portfolioRepository = portfolioRepository,
+            watchlistRepository = watchlistRepository
+        )
+    }
+
+    val portfolioStatsRepository by lazy {
+        PortfolioStatsRepository(
+            context = context,
+            portfolioDao = database.portfolioDao(),
+            analysisCacheDao = database.analysisCacheDao(),
+            sessionManager = sessionManager,
+            marketDataRepository = marketDataRepository,
+            widgetUpdaterService = widgetUpdaterService,
+            gson = gson
+        )
+    }
 
     val stockDetailsRepository by lazy {
         StockDetailsRepository(
@@ -213,6 +312,7 @@ class AppContainer(context: Context) {
 
     val portfolioRepository by lazy {
         PortfolioRepository(
+            context = context,
             portfolioDao = database.portfolioDao(),
             watchlistDao = database.watchlistDao(),
             transactionDao = database.transactionDao(),
@@ -220,23 +320,36 @@ class AppContainer(context: Context) {
             analysisCacheDao = database.analysisCacheDao(),
             notificationDao = database.notificationDao(),
             sessionManager = sessionManager,
-            authApiService = authApiService,
-            yahooFinanceApiService = yahooFinanceApiService, // Replaced liveStockApiService
-            currencyApiService = currencyService,
-            predictionApiService = predictionApiService,
-            ideasApi = ideasApi,
-            tradingViewApiService = tradingViewStockApiService,
-            apexInvestApiService = apexInvestApiService
+            marketDataRepository = marketDataRepository,
+            gson = gson
         )
     }
 
-    // ViewModels
+    fun getChatViewModelFactory(portfolioViewModel: PortfolioViewModel) = object : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return com.apexinvest.app.viewmodel.ChatViewModel(
+                portfolioRepository = portfolioRepository,
+                watchlistRepository = watchlistRepository,
+                transactionRepository = transactionRepository,
+                portfolioSyncRepository = portfolioSyncRepository,
+                portfolioStatsRepository = portfolioStatsRepository,
+                marketDataRepository = marketDataRepository,
+                aiAnalysisRepository = aiAnalysisRepository,
+                actionDispatcher = com.apexinvest.app.util.AppActionDispatcher(portfolioViewModel),
+                apiKey = "AQ.Ab8RN6JU8ZJtWxAWtP9wrvV-XKA3R2ROFSB4LocWT84nYHSCjw",
+                voiceManager = com.apexinvest.app.util.VoiceAssistantManager(context),
+                sessionManager = sessionManager
+            ) as T
+        }
+    }
 
     val exploreViewModelFactory = object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
             return ExploreViewModel(
                 marketRepository = marketRepository,
+                marketDataRepository = marketDataRepository,
                 portfolioRepository = portfolioRepository,
                 exploreDao = database.exploreDao()
             ) as T
@@ -247,7 +360,13 @@ class AppContainer(context: Context) {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return PortfolioViewModel(
-                repository = portfolioRepository,
+                portfolioRepository = portfolioRepository,
+                watchlistRepository = watchlistRepository,
+                transactionRepository = transactionRepository,
+                portfolioSyncRepository = portfolioSyncRepository,
+                portfolioStatsRepository = portfolioStatsRepository,
+                marketDataRepository = marketDataRepository,
+                aiAnalysisRepository = aiAnalysisRepository,
                 notificationRepository = notificationRepository,
                 sessionManager = sessionManager,
                 prefs = prefs
@@ -259,7 +378,7 @@ class AppContainer(context: Context) {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(PredictionViewModel::class.java)) {
-                return PredictionViewModel(portfolioRepository) as T
+                return PredictionViewModel(aiAnalysisRepository, portfolioRepository) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
@@ -269,7 +388,15 @@ class AppContainer(context: Context) {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(StockDetailViewModel::class.java)) {
-                return StockDetailViewModel(stockDetailsRepository, portfolioRepository, sessionManager, tradingViewWebSocketClient) as T
+                return StockDetailViewModel(
+                    stockDetailsRepository,
+                    portfolioRepository,
+                    watchlistRepository,
+                    marketDataRepository,
+                    transactionRepository,
+                    sessionManager,
+                    tradingViewWebSocketClient
+                ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }

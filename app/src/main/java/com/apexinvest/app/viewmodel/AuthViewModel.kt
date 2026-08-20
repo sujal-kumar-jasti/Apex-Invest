@@ -58,13 +58,41 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
     }
 
     // Sign up with email
-    fun signUpWithEmail(e: String, p: String, n: String) = viewModelScope.launch {
+    fun signUpWithEmail(e: String, p: String, cp: String, n: String) = viewModelScope.launch {
+        if (p != cp) {
+            _authState.value = AuthState.Error("Passwords do not match.", AuthState.LoggedOut)
+            return@launch
+        }
+
+        if (!isValidEmailFormat(e)) {
+            _authState.value = AuthState.Error("Please enter a valid email address.", AuthState.LoggedOut)
+            return@launch
+        }
+        
         _authState.value = AuthState.Loading
+        
+        // Live existence check
+        val existenceCheck = authRepository.verifyEmailExists(e)
+        if (existenceCheck.isSuccess && !existenceCheck.getOrThrow()) {
+            _authState.value = AuthState.Error("This email address does not seem to exist or cannot receive mail.", AuthState.LoggedOut)
+            return@launch
+        }
+
         authRepository.register(e, p).fold(
             // Pass name into state
             onSuccess = { _authState.value = AuthState.OtpVerificationRequired(e, p, n) },
             onFailure = { _authState.value = AuthState.Error(it.message ?: "Registration failed", AuthState.LoggedOut) }
         )
+    }
+
+    private fun isValidEmailFormat(email: String): Boolean {
+        val emailRegex = "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$".toRegex()
+        return email.matches(emailRegex)
+    }
+
+    suspend fun verifyEmailLive(email: String): Boolean {
+        if (!isValidEmailFormat(email)) return false
+        return authRepository.verifyEmailExists(email).getOrDefault(true)
     }
 
     fun requestPasswordReset(e: String) = viewModelScope.launch {
@@ -76,22 +104,28 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
     }
 
     fun submitOtp(otp: String, pass: String?) = viewModelScope.launch {
-        val s = _authState.value
+        val currentState = _authState.value
+
+        // Unpack the real state if the user is currently looking at an Error message
+        val actualState = if (currentState is AuthState.Error) currentState.lastState else currentState
+
         _authState.value = AuthState.Loading
-        if (s is AuthState.OtpVerificationRequired) {
-            // Pass name to repository
-            authRepository.verifyOtp(s.email, s.password, otp, s.name).fold(
+
+        if (actualState is AuthState.OtpVerificationRequired) {
+            authRepository.verifyOtp(actualState.email, actualState.password, otp, actualState.name).fold(
                 onSuccess = { _authState.value = AuthState.LoggedIn },
-                onFailure = { _authState.value = AuthState.Error(it.message ?: "Verification failed", s) }
+                onFailure = { _authState.value = AuthState.Error(it.message ?: "Verification failed", actualState) }
             )
-        } else if (s is AuthState.PasswordResetRequired) {
-            authRepository.finalizePasswordReset(s.email, otp, pass ?: "").fold(
+        } else if (actualState is AuthState.PasswordResetRequired) {
+            authRepository.finalizePasswordReset(actualState.email, otp, pass ?: "").fold(
                 onSuccess = { _authState.value = AuthState.LoggedOut },
-                onFailure = { _authState.value = AuthState.Error(it.message ?: "Reset failed", s) }
+                onFailure = { _authState.value = AuthState.Error(it.message ?: "Reset failed", actualState) }
             )
+        } else {
+            // Fallback safety catch
+            _authState.value = AuthState.Error("Invalid state for OTP verification", AuthState.LoggedOut)
         }
     }
-
     fun performLogout(
         portfolioViewModel: PortfolioViewModel,
         predictionViewModel: PredictionViewModel,
@@ -145,6 +179,10 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         val s = _authState.value
         if (s is AuthState.Error) _authState.value = s.lastState
         if (s is AuthState.SuccessMessage) _authState.value = s.lastState
+    }
+
+    fun resetAuthState() {
+        _authState.value = AuthState.LoggedOut
     }
 
     fun showLocalValidationError(m: String) {

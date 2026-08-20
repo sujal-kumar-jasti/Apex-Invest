@@ -16,13 +16,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +48,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -51,6 +62,7 @@ import com.apexinvest.app.api.models.StockDetailsResponse
 import com.apexinvest.app.data.StockEntity
 import com.apexinvest.app.ui.components.TabLoadingPlaceholder
 import com.apexinvest.app.ui.components.glassCard
+import com.apexinvest.app.ui.navigation.Screen
 import com.apexinvest.app.ui.screens.stockdetail.components.AiApexInvestCard
 import com.apexinvest.app.ui.screens.stockdetail.components.ChartType
 import com.apexinvest.app.ui.screens.stockdetail.components.ChartTypeToggle
@@ -86,7 +98,7 @@ fun StockDetailScreen(
     portfolioViewModel: PortfolioViewModel,
     stockDetailViewModel: StockDetailViewModel,
     onBack: () -> Unit,
-    onNavigateToStock: (String) -> Unit,
+    onNavigate: (String) -> Unit,
     isConnected: Boolean
 ) {
     BackHandler { onBack() }
@@ -141,10 +153,12 @@ fun StockDetailScreen(
         )
     }
 
-    var isUiReady by remember { mutableStateOf(false) }
+    var isUiReady by remember { mutableStateOf(detailState is StockDetailState.Success) }
     LaunchedEffect(Unit) {
-        delay(400.milliseconds)
-        isUiReady = true
+        if (!isUiReady) {
+            delay(300.milliseconds)
+            isUiReady = true
+        }
     }
 
     var latchedData by remember {
@@ -242,18 +256,22 @@ fun StockDetailScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, symbol, isConnected) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
-                if (isConnected) stockDetailViewModel.startLiveUpdates(symbol)
-            } else if (event == Lifecycle.Event.ON_STOP) {
-                stockDetailViewModel.stopLiveUpdates()
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    // Only start if not already active or if reconnecting
+                    if (isConnected) stockDetailViewModel.startLiveUpdates(symbol)
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    stockDetailViewModel.stopLiveUpdates()
+                }
+                else -> {}
             }
         }
 
-        if (isConnected && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            stockDetailViewModel.startLiveUpdates(symbol)
-        }
-
+        // We rely on ON_START to trigger the updates. No need for an immediate call here
+        // which often causes double-starts during composition.
         lifecycleOwner.lifecycle.addObserver(observer)
+        
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             stockDetailViewModel.stopLiveUpdates()
@@ -293,10 +311,13 @@ fun StockDetailScreen(
                         loadingRange = it // Lock values for new range
                         stockDetailViewModel.loadStockDetails(symbol, it)
                     },
-                    onPeerClick = onNavigateToStock,
+                    onPeerClick = { peer ->
+                        onNavigate(com.apexinvest.app.ui.navigation.Screen.StockDetail.createRoute(peer, nativeCurrencyCode))
+                    },
                     formatAnalystRating = stockDetailViewModel::formatAnalystRating,
                     financialsState = financialsState,
                     latchedData = latchedData,
+                    onNavigate = onNavigate,
                     isLoadingRange = loadingRange == currentRange
                 )
             } else {
@@ -374,6 +395,7 @@ fun StockDetailContent(
     formatAnalystRating: (String?) -> String,
     financialsState: FinancialsUiState,
     latchedData: StockDetailsResponse, // Pass latched data for stable transitions
+    onNavigate: (String) -> Unit, // Navigation callback
     isLoadingRange: Boolean = false // Lock values during range switch
 ) {
     val scrollState = rememberScrollState()
@@ -457,6 +479,27 @@ fun StockDetailContent(
             marketState = livePricing?.marketState ?: data.marketPricing?.marketState,
             hasPrePost = livePricing?.hasPrePost ?: data.marketPricing?.hasPrePost ?: true
         )
+        
+        Spacer(Modifier.height(16.dp))
+
+        // AI Deep Analysis Shortcut
+        Button(
+            onClick = { onNavigate(Screen.Predictions.createRoute(symbol)) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .height(48.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        ) {
+            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("View AI Deep Analysis & Predictions", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        }
+
         Spacer(Modifier.height(16.dp))
 
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(340.dp).glassCard(isDark)) {

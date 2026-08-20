@@ -4,6 +4,7 @@
 
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 
     <queries>
         <intent>
@@ -46,8 +47,49 @@
 
                 <data android:scheme="apexinvest" android:host="demat_connect" />
                 <data android:scheme="apexinvest" android:host="watchlist" />
+                <data android:scheme="apexinvest" android:host="portfolio" />
+                <data android:scheme="apexinvest" android:host="predictions" />
+                <data android:scheme="apexinvest" android:host="stock" />
+                <data android:scheme="apexinvest" android:host="analysis" />
+                <data android:scheme="apexinvest" android:host="notifications" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".ui.widgets.PortfolioStatusWidgetReceiver"
+            android:exported="false"
+            android:label="Portfolio Summary">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/portfolio_status_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.widgets.AiAnalysisWidgetReceiver"
+            android:exported="false"
+            android:label="AI DNA &amp; Analysis">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ai_analysis_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.widgets.PortfolioMasterWidgetReceiver"
+            android:exported="false"
+            android:label="Portfolio Master (4x4)">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/portfolio_master_widget_info" />
+        </receiver>
 
     </application>
 

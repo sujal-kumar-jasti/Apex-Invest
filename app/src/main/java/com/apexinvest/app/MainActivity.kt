@@ -90,6 +90,9 @@ class MainActivity : ComponentActivity() {
     private val exploreViewModel: ExploreViewModel by viewModels { appContainer.exploreViewModelFactory }
     private val portfolioViewModel: PortfolioViewModel by viewModels { appContainer.portfolioViewModelFactory }
     private val predictionViewModel: PredictionViewModel by viewModels { appContainer.predictionViewModelFactory }
+    private val chatViewModel: com.apexinvest.app.viewmodel.ChatViewModel by viewModels {
+        appContainer.getChatViewModelFactory(portfolioViewModel)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Must be called before super.onCreate for Android 12+ API compliance
@@ -163,6 +166,7 @@ class MainActivity : ComponentActivity() {
                                 exploreViewModel = exploreViewModel,
                                 portfolioViewModel = portfolioViewModel,
                                 predictionViewModel = predictionViewModel,
+                                chatViewModel = chatViewModel,
                                 isConnected = isConnected,
                                 isAppThemeDark = darkTheme, // Passed exactly from the calculation above
                             ) {
@@ -192,6 +196,9 @@ class MainActivity : ComponentActivity() {
                 }
                 (it.scheme == "apexinvest") && (it.host == "portfolio") -> {
                     pendingDeepLink.value = "portfolio"
+                }
+                (it.scheme == "apexinvest") && (it.host == "predictions") -> {
+                    pendingDeepLink.value = "predictions"
                 }
                 (it.scheme == "apexinvest") && (it.host == "stock") -> {
                     val symbol = it.lastPathSegment
@@ -244,6 +251,7 @@ fun ApexInvestApp(
     exploreViewModel: ExploreViewModel,
     portfolioViewModel: PortfolioViewModel,
     predictionViewModel: PredictionViewModel,
+    chatViewModel: com.apexinvest.app.viewmodel.ChatViewModel,
     isConnected: Boolean,
     isAppThemeDark: Boolean,
     onGoogleSignInClick: () -> Unit
@@ -270,11 +278,15 @@ fun ApexInvestApp(
 
             // Handle deep links
             if (currentRoute == Screen.Main.route && pendingLink != null) {
+                // Ensure fresh data when coming from a widget or notification
+                portfolioViewModel.forceRefresh()
+                
                 val link = pendingLink!!
                 when {
                     link == "watchlist" -> navController.navigate(Screen.Watchlist.route)
                     link == "notifications" -> navController.navigate(Screen.Notifications.route)
                     link == "portfolio" -> navController.navigate(Screen.Portfolio.route)
+                    link == "predictions" -> navController.navigate(Screen.Predictions.createRoute(null))
                     link.startsWith("stock:") -> {
                         val symbol = link.substringAfter(":")
                         navController.navigate(Screen.StockDetail.createRoute(symbol, "USD"))
@@ -286,7 +298,10 @@ fun ApexInvestApp(
                 }
                 MainActivity.pendingDeepLink.value = null
             }
-        } else if (authState is AuthState.LoggedOut && currentRoute != Screen.Splash.route) {
+        } else if (authState is AuthState.LoggedOut && 
+            currentRoute != Screen.Splash.route && 
+            currentRoute != Screen.Login.route && 
+            currentRoute != Screen.SignUp.route) {
             navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
         }
     }
@@ -299,6 +314,7 @@ fun ApexInvestApp(
         portfolioViewModel = portfolioViewModel,
         exploreViewModel = exploreViewModel,
         predictionViewModel = predictionViewModel,
+        chatViewModel = chatViewModel,
         viewModelProviderFactory = viewModelFactory,
         safeNavigate = { navController.navigate(it) { launchSingleTop = true } },
         safePopBack = { navController.popBackStack() },

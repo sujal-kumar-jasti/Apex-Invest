@@ -43,7 +43,8 @@ data class YahooChartMeta(
     @SerializedName("extendedMarketChange") val extendedMarketChange: Double? = null,
     @SerializedName("extendedMarketChangePercent") val extendedMarketChangePercent: Double? = null,
     @SerializedName("exchangeTimezoneName") val exchangeTimezoneName: String? = null,
-    @SerializedName("marketState") val marketState: String? = null
+    @SerializedName("marketState") val marketState: String? = null,
+    @SerializedName("currentTradingPeriod") val currentTradingPeriod: YahooTradingPeriods? = null
 ) {
     val currentPrice: Double
         get() = regularMarketPrice ?: previousClose ?: chartPreviousClose ?: 0.0
@@ -59,6 +60,20 @@ data class YahooChartMeta(
             return ((current - previous) / previous) * 100.0
         }
 }
+
+@Keep
+data class YahooTradingPeriods(
+    @SerializedName("pre") val pre: YahooTradingSession?,
+    @SerializedName("regular") val regular: YahooTradingSession?,
+    @SerializedName("post") val post: YahooTradingSession?
+)
+
+@Keep
+data class YahooTradingSession(
+    @SerializedName("start") val start: Long,
+    @SerializedName("end") val end: Long,
+    @SerializedName("gmtoffset") val gmtoffset: Int
+)
 
 @Keep
 data class YahooIndicators(
@@ -100,7 +115,6 @@ data class YahooQuoteData(
     @SerializedName("fiftyTwoWeekLow") val fiftyTwoWeekLow: Double?,
     @SerializedName("marketState") val marketState: String?,
     @SerializedName("hasPrePostMarketData") val hasPrePostMarketData: Boolean?,
-
     // Extended Hours
     @SerializedName("preMarketPrice") val preMarketPrice: Double? = null,
     @SerializedName("preMarketChange") val preMarketChange: Double? = null,

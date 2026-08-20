@@ -154,12 +154,22 @@ fun TradeEntrySheet(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Record Trade", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+            Text(
+                "Record Trade",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier.size(36.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
             ) {
-                Icon(Icons.Default.Close, null, modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Default.Close,
+                    null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
         Spacer(modifier = Modifier.height(24.dp))

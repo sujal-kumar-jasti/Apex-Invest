@@ -47,6 +47,7 @@ import com.apexinvest.app.api.models.CandlePoint
 import com.apexinvest.app.ui.components.glassCard
 import com.apexinvest.app.ui.theme.BrandPurple
 import com.apexinvest.app.ui.theme.LocalAppColors
+import com.apexinvest.app.util.MathUtils
 import com.apexinvest.app.util.StockMetadataUtils
 import com.apexinvest.app.util.getCurrencySymbol
 import java.time.Instant
@@ -84,7 +85,7 @@ fun OptimizedGlassChart(
 
     val dateFormatter = remember(currentRange, zoneId) {
         val pattern = when (currentRange) {
-            "1D" -> "HH:mm"
+            "1D" -> "MMM dd, HH:mm"
             "5D", "1M" -> "MMM dd, HH:mm"
             else -> "MMM dd, yyyy"
         }
@@ -121,7 +122,12 @@ fun OptimizedGlassChart(
                 val minP = displayCandles.minOfOrNull { it.low } ?: 0.0
                 val pad = (maxP - minP) * 0.06
                 val rangeP = ((maxP + pad) - (minP - pad)).coerceAtLeast(0.1)
-                val maxV = displayCandles.maxOfOrNull { it.volume }?.toFloat() ?: 1f
+                
+                // Calculate max volume based on 98th percentile to handle outliers gracefully
+                val volumes = displayCandles.map { it.volume }.sorted()
+                val percentileIndex = (volumes.size * 0.98).toInt().coerceIn(0, volumes.lastIndex)
+                val maxV = volumes.getOrNull(percentileIndex)?.toFloat()?.coerceAtLeast(1f) ?: 1f
+
                 val stepX = w / displayCandles.size
 
                 val path = Path()
@@ -158,9 +164,12 @@ fun OptimizedGlassChart(
 
                     // Draw volume bars at the base
                     displayCandles.forEachIndexed { i, c ->
-                        val vh = (c.volume / maxV) * volH
-                        val volColor = if (c.close >= c.open) trendGreen.copy(0.18f) else trendRed.copy(0.18f)
-                        drawRect(volColor, Offset(i * stepX + 0.5f, h - vh), Size((stepX - 0.5f).coerceAtLeast(1f), vh))
+                        if (c.volume > 0) {
+                            // Clamp volume bar height to designated volH region to prevent overlapping price data
+                            val vh = ((c.volume.toFloat() / maxV) * volH).coerceIn(2.dp.toPx(), volH)
+                            val volColor = if (c.close >= c.open) trendGreen.copy(0.18f) else trendRed.copy(0.18f)
+                            drawRect(volColor, Offset(i * stepX + 0.5f, h - vh), Size((stepX - 0.5f).coerceAtLeast(1f), vh))
+                        }
                     }
 
                     // Draw primary price configurations
@@ -207,12 +216,18 @@ fun OptimizedGlassChart(
                             pt.time
                         }
 
-                        val txt = "$formattedTime  •  ${getCurrencySymbol(currency)}${String.format(Locale.US, "%.2f", pt.close)}"
-                        val layout = textMeasurer.measure(
-                            text = txt,
-                            style = TextStyle(color = if (isDark) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        val volStr = "Vol: ${MathUtils.formatVolume(pt.volume)}"
+                        val txt = "$formattedTime  •  ${getCurrencySymbol(currency)}${String.format(Locale.US, "%.2f", pt.close)}  •  $volStr"
+                        
+                        // Synchronize style for measurement and drawing to ensure background box fits perfectly
+                        val tooltipStyle = TextStyle(
+                            color = if (isDark) Color.Black else Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                        val bw = layout.size.width + 24f
+                        
+                        val layout = textMeasurer.measure(text = txt, style = tooltipStyle)
+                        val bw = layout.size.width + 32f // Increased padding for safer fit
                         val bh = layout.size.height + 12f
                         val bx = (w - bw) / 2f
                         val by = 8f
@@ -226,8 +241,8 @@ fun OptimizedGlassChart(
                         drawText(
                             textMeasurer = textMeasurer,
                             text = txt,
-                            topLeft = Offset(bx + 12f, by + 6f),
-                            style = TextStyle(color = if (isDark) Color.Black else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            topLeft = Offset(bx + 16f, by + 6f),
+                            style = tooltipStyle
                         )
                     }
                 }

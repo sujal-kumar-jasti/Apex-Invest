@@ -21,7 +21,7 @@ object StockMetadataUtils {
         // North America
         "TO" to ExchangeInfo("Toronto Stock Exchange", "CAD", "TSX", "America/Toronto", "09:30", "16:00"),
         "V"  to ExchangeInfo("TSX Venture Exchange", "CAD", "TSXV", "America/Toronto", "09:30", "16:00"),
-        "MX" to ExchangeInfo("Bourse de Montreal", "CAD", "BM", "America/Toronto", "09:30", "16:00"),
+        "M"  to ExchangeInfo("Bourse de Montreal", "CAD", "BM", "America/Toronto", "09:30", "16:00"),
         
         // Asia / Pacific
         "T"  to ExchangeInfo("Tokyo Stock Exchange", "JPY", "TSE", "Asia/Tokyo", "09:00", "15:30", "11:30", "12:30"),
@@ -62,7 +62,11 @@ object StockMetadataUtils {
         // South America
         "SA" to ExchangeInfo("B3 Brazil", "BRL", "BMFBOVESPA", "America/Sao_Paulo", "10:00", "17:00"),
         "MX" to ExchangeInfo("Mexican Stock Exchange", "MXN", "BMV", "America/Mexico_City", "08:30", "15:00"),
-        "BA" to ExchangeInfo("Buenos Aires Stock Exchange", "ARS", "BCBA", "America/Argentina/Buenos_Aires", "11:00", "17:00")
+        "BA" to ExchangeInfo("Buenos Aires Stock Exchange", "ARS", "BCBA", "America/Argentina/Buenos_Aires", "11:00", "17:00"),
+        
+        // South East Asia
+        "BK" to ExchangeInfo("Stock Exchange of Thailand", "THB", "SET", "Asia/Bangkok", "10:00", "16:30", "12:30", "14:30"),
+        "VN" to ExchangeInfo("Ho Chi Minh Stock Exchange", "VND", "HOSE", "Asia/Ho_Chi_Minh", "09:00", "15:00", "11:30", "13:00")
     )
 
     /**
@@ -86,7 +90,7 @@ object StockMetadataUtils {
             s == "^FCHI" || s == "CAC 40" -> 
                 return ExchangeInfo("CAC 40 Index", "EUR", "EURONEXT", "Europe/Paris", "09:00", "17:30")
             s == "^N225" || s == "NIKKEI" -> 
-                return ExchangeInfo("Nikkei 225", "JPY", "TSE", "Asia/Tokyo", "09:00", "15:00")
+                return ExchangeInfo("Nikkei 225", "JPY", "TSE", "Asia/Tokyo", "09:00", "15:30", "11:30", "12:30")
             s == "^HSI" || s == "HANG SENG" -> 
                 return ExchangeInfo("Hang Seng Index", "HKD", "HKEX", "Asia/Hong_Kong", "09:30", "16:00")
             s.startsWith("GC=F") -> 
@@ -115,8 +119,17 @@ object StockMetadataUtils {
         val zoneId = ZoneId.of(info.timezone)
         val now = ZonedDateTime.now(zoneId)
         
-        val day = now.dayOfWeek.value
-        if (day > 5) return false to "Market Closed (Weekend)"
+        val day = now.dayOfWeek.value // 1 (Mon) to 7 (Sun)
+        
+        // Handle Sun-Thu trading weeks (Middle East)
+        val isMiddleEast = info.tvPrefix in listOf("TADAWUL", "QSE", "TASE")
+        val isWeekend = if (isMiddleEast) {
+            day == 5 || day == 6 // Fri, Sat are weekends in Saudi/Qatar/Israel
+        } else {
+            day == 6 || day == 7 // Sat, Sun are weekends for most of the world
+        }
+
+        if (isWeekend) return false to "Market Closed (Weekend)"
         
         val openTime = LocalTime.parse(info.openTime)
         val closeTime = LocalTime.parse(info.closeTime)
@@ -145,7 +158,14 @@ object StockMetadataUtils {
         val now = ZonedDateTime.now(zoneId)
         
         val day = now.dayOfWeek.value
-        if (day > 5) return false
+        val isMiddleEast = info.tvPrefix in listOf("TADAWUL", "QSE", "TASE")
+        val isWeekend = if (isMiddleEast) {
+            day == 5 || day == 6 
+        } else {
+            day == 6 || day == 7
+        }
+
+        if (isWeekend) return false
         
         val openTime = LocalTime.parse(info.openTime)
         val closeTime = LocalTime.parse(info.closeTime)
@@ -166,6 +186,24 @@ object StockMetadataUtils {
         }
         
         return false
+    }
+
+    /**
+     * Maps the TradingView exchange prefix to a region for the scanner API.
+     */
+    fun getRegionForScanner(tvPrefix: String): String {
+        return when (tvPrefix.uppercase()) {
+            "NSE", "BSE" -> "india"
+            "LSE" -> "uk"
+            "FWB", "XETR" -> "germany"
+            "EURONEXT" -> "france"
+            "TSX", "TSXV" -> "canada"
+            "HKEX" -> "hongkong"
+            "TSE" -> "japan"
+            "MIL", "SIX", "BME", "OMX", "OSE" -> "europe"
+            "NASDAQ", "NYSE", "AMEX", "OTC" -> "america"
+            else -> "america" // Fallback
+        }
     }
 
     /**

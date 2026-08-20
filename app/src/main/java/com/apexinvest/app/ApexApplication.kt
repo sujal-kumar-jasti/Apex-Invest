@@ -15,7 +15,10 @@ class ApexApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
 
-        // Pre-fetch Yahoo credentials
+        // Initialize Yahoo persistence layer
+        com.apexinvest.app.api.util.YahooAuthManager.initialize(this)
+
+        // Pre-fetch Yahoo credentials in background
         appScope.launch {
             com.apexinvest.app.api.util.YahooAuthManager.getCrumb()
         }

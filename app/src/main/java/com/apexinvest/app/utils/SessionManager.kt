@@ -53,6 +53,10 @@ class SessionManager(context: Context) {
         private const val USER_PROFILE_PIC = "user_profile_pic"
         private const val DEFAULT_BUY_QTY = "default_buy_qty"
         private const val DEFAULT_SELL_QTY = "default_sell_qty"
+        
+        // AI Settings
+        private const val AI_VOICE_MODE = "ai_voice_mode" // 0: Always, 1: Mic Only, 2: Never
+        private const val AI_VOICE_TYPE = "ai_voice_type"
     }
 
     /**
@@ -151,6 +155,19 @@ class SessionManager(context: Context) {
 
     fun getDefaultBuyQty(): Double = prefs.getFloat(DEFAULT_BUY_QTY, 1.0f).toDouble()
     fun getDefaultSellQty(): Double = prefs.getFloat(DEFAULT_SELL_QTY, 1.0f).toDouble()
+
+    fun saveAiSettings(mode: Int, voiceType: String) {
+        prefs.edit {
+            putInt(AI_VOICE_MODE, mode)
+            putString(AI_VOICE_TYPE, voiceType)
+        }
+    }
+
+    fun getAiVoiceMode(): Int = prefs.getInt(AI_VOICE_MODE, 0)
+    fun getAiVoiceType(): String? = prefs.getString(AI_VOICE_TYPE, null)
+
+    fun isUsdPreferred(): Boolean = prefs.getBoolean("is_usd_selected", false)
+    fun setUsdPreferred(isUsd: Boolean) = prefs.edit { putBoolean("is_usd_selected", isUsd) }
 
     fun getUserName(): String? = decrypt(prefs.getString(USER_NAME, null))
 

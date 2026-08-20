@@ -6,6 +6,7 @@ import com.apexinvest.app.data.PortfolioRepository
 import com.apexinvest.app.data.model.CommodityDto
 import com.apexinvest.app.data.model.SearchResultDto
 import com.apexinvest.app.data.model.TrendingStockDto
+import com.apexinvest.app.data.repository.MarketDataRepository
 import com.apexinvest.app.data.repository.MarketRepository
 import com.apexinvest.app.db.ExploreCacheEntity
 import com.apexinvest.app.db.ExploreDao
@@ -52,6 +53,7 @@ data class CommodityUiModel(
 
 class ExploreViewModel(
     private val marketRepository: MarketRepository,
+    private val marketDataRepository: MarketDataRepository,
     private val portfolioRepository: PortfolioRepository,
     private val exploreDao: ExploreDao
 ) : ViewModel() {
@@ -64,6 +66,9 @@ class ExploreViewModel(
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
+    
+    var pendingSearchQuery: String? = null
+    
     private var searchJob: Job? = null
 
     private var lastFetchTime = 0L
@@ -112,7 +117,7 @@ class ExploreViewModel(
         lastFetchTime = System.currentTimeMillis() // Update the cooldown timer
 
         try {
-            val rate = portfolioRepository.getConversionRate()
+            val rate = marketDataRepository.getConversionRate()
             val trending = marketRepository.getTrending()
             val commodities = marketRepository.getCommodities()
             val global = marketRepository.getGlobalIndices()

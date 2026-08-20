@@ -16,10 +16,14 @@ material3 = "1.4.0"
 navigationCompose = "2.9.8"
 retrofitVersion = "3.0.0"
 roomVersion = "2.8.4"
-tinkAndroidVersion = "1.22.0"
+tinkAndroidVersion = "1.23.0"
 workRuntimeVersion = "2.11.2"
 constraintlayout = "2.2.1"
 materialVersion = "1.14.0"
+google-genai = "0.2.0"
+vico = "3.2.3"
+composeMarkdown = "0.7.2"
+glance = "1.1.1"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityComposeVersion" }
@@ -51,3 +55,9 @@ retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tinkAndroidVersion" }
 androidx-constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
 material = { group = "com.google.android.material", name = "material", version.ref = "materialVersion" }
+google-genai-kotlin = { module = "com.google.genai:google-genai-kotlin", version.ref = "google-genai" }
+vico-compose-m3 = { group = "com.patrykandpatrick.vico", name = "compose-m3", version.ref = "vico" }
+vico-compose = { group = "com.patrykandpatrick.vico", name = "compose", version.ref = "vico" }
+compose-markdown = { group = "com.github.jeziellago", name = "compose-markdown", version.ref = "composeMarkdown" }
+androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
+androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }

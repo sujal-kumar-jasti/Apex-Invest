@@ -15,30 +15,28 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
-import com.apexinvest.app.ApexApplication
 import com.apexinvest.app.R
+import com.apexinvest.app.data.AppContainer
 import com.apexinvest.app.data.NotificationEntity
-import com.apexinvest.app.data.PortfolioRepository
 import kotlinx.coroutines.flow.first
 import java.util.Locale
 import kotlin.math.abs
 
 object MarketCheck {
 
-    suspend fun checkAndNotify(context: Context, repository: PortfolioRepository, isTestMode: Boolean = false) {
+    suspend fun checkAndNotify(context: Context, container: AppContainer, isTestMode: Boolean = false) {
         try {
-            val prefs = context.getSharedPreferences("apex_prefs", Context.MODE_PRIVATE)
+            val prefs = context.getSharedPreferences("apex_invest_prefs", Context.MODE_PRIVATE)
             if (!prefs.getBoolean("notifications_enabled", true) && !isTestMode) return
 
             Log.d("MarketCheck", "Starting Check with Trending Icons")
 
-            val watchlist = repository.getLocalWatchlist().first()
+            val watchlist = container.watchlistRepository.allWatchlistStocks.first()
             if (watchlist.isEmpty()) return
 
-            val app = context.applicationContext as? ApexApplication
-            val notificationRepo = app?.container?.notificationRepository
-            val notificationService = app?.container?.financialNotificationService
-            val analysisCacheDao = app?.container?.appDatabase?.analysisCacheDao()
+            val notificationRepo = container.notificationRepository
+            val notificationService = container.financialNotificationService
+            val analysisCacheDao = container.appDatabase.analysisCacheDao()
 
             val inboxStyle = NotificationCompat.InboxStyle()
 
@@ -52,7 +50,7 @@ object MarketCheck {
 
             for (stock in watchlist) {
                 try {
-                    val detailResult = repository.fetchLivePriceOnly(stock.symbol)
+                    val detailResult = container.marketDataRepository.fetchLivePriceOnly(stock.symbol, cachedCandlesJson = "", cachedTimestamp = 0)
 
                     detailResult?.let { detail ->
                         val price = detail.price
@@ -61,7 +59,7 @@ object MarketCheck {
 
                         // Check for major move alert (> 5%)
                         if (abs(change) >= 5.0 && !isTestMode) {
-                            notificationService?.sendPriceAlert(stock.symbol, price, change)
+                            notificationService.sendPriceAlert(stock.symbol, price, change)
                         }
 
                         val isUp = change >= 0
@@ -103,7 +101,7 @@ object MarketCheck {
                         // Advanced triggers
                         val gson = com.google.gson.Gson()
                         val cacheKey = "DEEP_${stock.symbol}"
-                        val cachedAnalysis = analysisCacheDao?.getAnalysisCache(cacheKey)
+                        val cachedAnalysis = analysisCacheDao.getAnalysisCache(cacheKey)
                         val analysis: com.apexinvest.app.api.models.DeepAnalysisResponse? = cachedAnalysis?.let { 
                             gson.fromJson(it.dataJson, com.apexinvest.app.api.models.DeepAnalysisResponse::class.java) 
                         }
@@ -121,7 +119,7 @@ object MarketCheck {
                                     if (detail.dayHigh > 0 && detail.dayLow > 0) {
                                         val currentVol: Double = candles.lastOrNull()?.volume?.toDouble() ?: 0.0
                                         if (avgVol > 0.0 && currentVol > (avgVol * 2.0)) {
-                                            notificationService?.sendVolumeSpikeAlert(stock.symbol, currentVol / avgVol)
+                                            notificationService.sendVolumeSpikeAlert(stock.symbol, currentVol / avgVol)
                                         }
                                     }
                                 } catch (e: Exception) { Log.e("MarketCheck", "Vol check failed for ${stock.symbol}", e) }
@@ -132,14 +130,14 @@ object MarketCheck {
                             val latestHist = histData.lastOrNull()
                             latestHist?.let { hist ->
                                 when {
-                                    (hist.rsi14 ?: 0.0) > 70.0 -> notificationService?.sendMomentumAlert(stock.symbol, "RSI", "Overbought (High Risk)")
-                                    (hist.rsi14 ?: 0.0) < 30.0 -> notificationService?.sendMomentumAlert(stock.symbol, "RSI", "Oversold (Opportunity)")
+                                    (hist.rsi14 ?: 0.0) > 70.0 -> notificationService.sendMomentumAlert(stock.symbol, "RSI", "Overbought (High Risk)")
+                                    (hist.rsi14 ?: 0.0) < 30.0 -> notificationService.sendMomentumAlert(stock.symbol, "RSI", "Oversold (Opportunity)")
                                 }
                                 val macdVal = hist.macd
                                 val macdSignalVal = hist.macdSignal
                                 if (macdVal != null && macdSignalVal != null) {
                                     if (macdVal > macdSignalVal && (macdVal - macdSignalVal) < 0.1) {
-                                        notificationService?.sendMomentumAlert(stock.symbol, "MACD", "Bullish Crossover")
+                                        notificationService.sendMomentumAlert(stock.symbol, "MACD", "Bullish Crossover")
                                     }
                                 }
                             }
@@ -148,14 +146,14 @@ object MarketCheck {
                             val forecast = res.monteCarloForecast
                             forecast.lastOrNull()?.let { mc ->
                                 when {
-                                    price >= mc.bullCase90th -> notificationService?.sendForecastAlert(stock.symbol, "Bull", mc.bullCase90th)
-                                    price <= mc.bearCase10th -> notificationService?.sendForecastAlert(stock.symbol, "Bear", mc.bearCase10th)
+                                    price >= mc.bullCase90th -> notificationService.sendForecastAlert(stock.symbol, "Bull", mc.bullCase90th)
+                                    price <= mc.bearCase10th -> notificationService.sendForecastAlert(stock.symbol, "Bear", mc.bearCase10th)
                                 }
                             }
 
                             // 4. Fundamental Health Change
                             if (res.financialHealthScore.contains("Distress", true)) {
-                                notificationService?.sendHealthAlert(stock.symbol, "Healthy/Neutral", "Distress")
+                                notificationService.sendHealthAlert(stock.symbol, "Healthy/Neutral", "Distress")
                             }
                         }
                     }
@@ -194,7 +192,7 @@ object MarketCheck {
                 
                 // Save summary to DB
                 val avgChange = totalChange / watchlist.size
-                notificationRepo?.insertNotification(
+                notificationRepo.insertNotification(
                     NotificationEntity(
                         title = title,
                         message = "$upCount Up, $downCount Down. Avg Change: ${String.format(Locale.US, "%.2f%%", avgChange)}",
@@ -204,9 +202,9 @@ object MarketCheck {
 
                 // Portfolio Milestone check
                 if (avgChange > 2.0) {
-                    notificationService?.sendMilestoneAlert("surged by over 2% today!")
+                    notificationService.sendMilestoneAlert("surged by over 2% today!")
                 } else if (avgChange < -2.0) {
-                    notificationService?.sendMilestoneAlert("is facing some market headwinds today.")
+                    notificationService.sendMilestoneAlert("is facing some market headwinds today.")
                 }
             }
 

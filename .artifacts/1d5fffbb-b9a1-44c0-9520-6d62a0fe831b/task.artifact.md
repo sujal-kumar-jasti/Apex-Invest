@@ -1,0 +1,7 @@
+- [x] Fix Deep Analysis navigation and `selectedSymbol` clearing in `PredictionScreen.kt`
+- [x] Refine AI Ticker resolution in `ChatViewModel.kt` (allow `.NS`)
+- [x] Update Widget mood color logic (`dnaScore > 0` for Green)
+- [x] Revert AI Button placement to `MainScreen`
+- [x] Handle all deep links in Splash Screen (Cold start fix)
+- [x] Enforce strict widget content separation
+- [x] Final Build & Verification

@@ -4,8 +4,19 @@ import com.apexinvest.app.api.models.CandlePointDto
 import com.apexinvest.app.data.StockEntity
 import com.apexinvest.app.viewmodel.PortfolioStats
 import com.apexinvest.app.viewmodel.StockAllocation
+import java.util.Locale
 
 object MathUtils {
+
+    fun formatVolume(volume: Long): String {
+        if (volume <= 0) return "0"
+        return when {
+            volume >= 1_000_000_000 -> String.format(Locale.US, "%.2fB", volume / 1_000_000_000.0)
+            volume >= 1_000_000 -> String.format(Locale.US, "%.2fM", volume / 1_000_000.0)
+            volume >= 1_000 -> String.format(Locale.US, "%.1fK", volume / 1_000.0)
+            else -> volume.toString()
+        }
+    }
 
     fun calculatePortfolioStats(
         portfolio: List<StockEntity>,
@@ -41,16 +52,16 @@ object MathUtils {
         val dailyPercent = if (totalPrevValue > 0) (dailyGain / totalPrevValue) * 100 else 0.0
 
         // Aggregate chart data
-        val rawMaxPoints = sparklineCache.values.maxOfOrNull { it.size } ?: 0
-        // Ensure enough points for chart rendering
-        val maxPoints =
-            if (portfolio.isNotEmpty()) maxOf(60, minOf(rawMaxPoints, 250)) else 0
+        // STABILITY FIX: Use a fixed number of points for the dashboard chart to prevent jumping
+        // 78 points represents a typical market day in 5-minute intervals (6.5 hours)
+        val maxPoints = 78
         
-        val aggregatedChart = if (maxPoints > 0) {
+        val aggregatedChart = if (portfolio.isNotEmpty()) {
             List(maxPoints) { i ->
                 portfolio.sumOf { stock ->
                     val history = sparklineCache[stock.symbol] ?: emptyList()
-                    // Right-align history index
+                    
+                    // Right-align history index to ensure the most recent points align
                     val offset = history.size - maxPoints
                     val historyIndex = i + offset
                     
@@ -58,7 +69,7 @@ object MathUtils {
                         history.isEmpty() -> stock.currentPrice
                         historyIndex >= history.size -> history.last().close
                         historyIndex < 0 -> {
-                            // Fallback to oldest history or previous close
+                            // Fallback to the first available price or previous close
                             history.firstOrNull()?.close ?: (if (stock.previousClose > 0) stock.previousClose else stock.currentPrice)
                         }
                         else -> history[historyIndex].close
