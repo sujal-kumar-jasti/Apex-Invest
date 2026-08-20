@@ -2,77 +2,75 @@
 
 Apex Invest is an Android application for stock market tracking and portfolio management. It uses a combination of real-time market data and artificial intelligence to provide investment analysis.
 
+## Getting Started
+
+To set up the project locally, please refer to the [Setup Guide](SETUP.md) for instructions on configuring API keys and building the application.
+
 ## Portfolio Management
 
 ### Tracking and Performance
-*   Real-time net worth tracking with automatic conversion between USD and INR.
-*   Performance charts showing net worth changes over different time periods.
-*   Win rate calculation showing the percentage of profitable trades in your history.
-*   Impact drivers analysis to see which stocks are contributing most to your gains or losses.
-*   Sector distribution charts to view how your money is spread across different industries.
+*   **Live Net Worth**: Real-time portfolio value tracking with automatic conversion between USD and INR.
+*   **Performance Charts**: Interactive charts showing net worth changes over various time periods.
+*   **Win Rate**: Analyzes your trade history to calculate the percentage of profitable investments.
+*   **Impact Drivers**: Identify which specific stocks are driving your portfolio's gains or losses based on weight and return.
+*   **Sector DNA**: Visual breakdown of your holdings across different industry sectors.
 
 ### Trading and Records
-*   Manual trade entry for buy and sell transactions with price and date tracking.
-*   Trade presets that allow you to save default buy and sell quantities for faster execution.
-*   Transaction history ledger with support for deleting specific records.
-*   CSV export feature to download your entire portfolio and trade history.
+*   **Manual Entry**: Log buy and sell transactions with precise price, quantity, and date tracking.
+*   **Trade Presets**: Configure default buy and sell quantities for one-tap trade execution.
+*   **Ledger Management**: View a complete transaction history with the ability to delete or modify records.
+*   **Data Export**: Download your entire portfolio and trade history as a CSV file.
 
 ## AI and Analysis Features
 
 ### Apex AI Assistant
-*   Chat interface that understands natural language commands.
-*   Function calling to perform app actions like opening screens or executing trades.
-*   In-chat charts for portfolio health, risk analysis, and asset allocation.
-*   Voice support for hands-free market updates and reading notifications.
+*   **Conversational Interface**: Chat assistant that understands natural language for managing your investments.
+*   **App Commands**: Ask the AI to open screens, search for stocks, or record trades directly.
+*   **Visual Analysis**: Generates specialized charts for portfolio health and risk directly within the chat.
+*   **Voice Mode**: Hands-free briefings that read out market moves and important notifications.
 
-### Market Predictions
-*   Monte Carlo simulations that run 3,000 price path scenarios for the next 12 months.
-*   Bull Case, Bear Case, and Mean Case price targets for risk assessment.
-*   Sentiment analysis of recent news articles using the FinBERT model.
-*   AI Quant Synthesis that generates fundamental reports and investment verdicts.
-
-### Investment Ideas
-*   Thematic stock finder to search for companies in specific sectors like AI or Energy.
-*   Portfolio auditing to get personalized suggestions based on your current holdings.
+### Market Intelligence
+*   **Monte Carlo Forecasts**: Simulations that run 3,000 price path scenarios to project asset growth over 12 months.
+*   **Sentiment Analysis**: Scores global news articles using the FinBERT model to determine market mood.
+*   **Quant Synthesis**: Automatically generated reports providing fundamental thesis and investment verdicts.
+*   **Thematic Finder**: AI-powered discovery for stocks in specific themes like "AI Revolution" or "Green Energy."
 
 ## Market Data and Exploration
 
 ### Global Market Overview
-*   Real-time tracking of major indices including S&P 500, NASDAQ, and Nifty 50.
-*   Trending stocks section showing top gainers and losers with automatic refreshes.
-*   Commodity tracking for Gold, Silver, Oil, and Natural Gas.
+*   **Market Pulse**: Real-time tracking of major indices like S&P 500, NASDAQ, and Nifty 50.
+*   **Top Movers**: Auto-refreshing lists of trending stocks, top gainers, and top losers.
+*   **Commodities**: Live pricing and performance for Gold, Silver, Crude Oil, and Natural Gas.
 
-### Stock Details and Technicals
-*   Interactive charts with 1D, 5D, 1M, 1Y, 5Y, and MAX timeframes.
-*   Technical indicators including RSI (14), MACD, and 50-day Moving Average.
-*   Extended hours support for tracking price movements during Pre-market and Post-market sessions.
-*   Historical financials showing revenue, cash flow, and debt levels over multiple years.
+### Stock Intelligence
+*   **Advanced Charts**: Support for Line and Candle charts with timeframes ranging from 1 day to 5 years.
+*   **Technical Indicators**: Built-in support for RSI (14), MACD, and 50-day Moving Averages.
+*   **Extended Hours**: Real-time tracking during Pre-market and Post-market sessions with high-frequency updates.
+*   **Financial Scorecards**: Multi-year views of revenue, free cash flow, and debt-to-equity ratios.
 
-## Notifications and Alerts
+## Backend Infrastructure
 
-*   Price alerts for significant movements in your watchlist or portfolio.
-*   Volume spike notifications when a stock's trading volume is much higher than average.
-*   AI alerts for changes in fundamental health scores or forecast targets.
-*   Optimization hub to help configure background permissions for reliable alerts on various devices.
+Apex Invest is powered by a distributed network of specialized backend services:
+
+*   **Auth & Sync (Render)**: Secure user management, JWT authentication, and cloud database synchronization.
+*   **Data Engine (Hugging Face)**: Core market data provider for indices, trending stocks, and news feeds.
+*   **AI Cluster (Hugging Face)**: Separate services for price simulations, thematic ideas, and qualitative analysis.
+*   **Inference (Groq)**: High-speed processing using Llama 3.1 8B for near-instant AI responses.
+*   **Real-time Streams**: Live price ticks delivered via TradingView WebSockets.
+
+## Technical Architecture
+
+*   **UI Framework**: 100% Jetpack Compose with Material 3.
+*   **Security**: Google Tink (AEAD) with AES256_GCM for local data encryption.
+*   **Persistence**: Room Database for multi-layer local caching and offline support.
+*   **Networking**: Retrofit for REST APIs and OkHttp for WebSocket communication.
+*   **Concurrency**: Kotlin Coroutines and StateFlow for reactive data management.
 
 ## App Widgets
 
-1.  Portfolio Status: Shows net worth and daily performance on the home screen.
-2.  AI Analysis: Shows portfolio sentiment and market mood.
-3.  Portfolio Master: A large 4x4 widget for comprehensive monitoring.
-
-## Backend and Technology
-
-### Backend Services
-*   Ktor (Render): Manages user accounts, JWT authentication, and TiDB cloud database sync.
-*   Analytics Engine (Hugging Face): Python services for sentiment analysis and price simulations.
-*   Groq: High-speed inference for Llama 3.1 8B to power the AI assistant and ideas.
-
-### Android Tech Stack
-*   UI: Jetpack Compose with Material 3.
-*   Security: Google Tink (AEAD) for encrypting tokens and sensitive data on the device.
-*   Local Storage: Room database for offline data access and caching.
-*   Networking: Retrofit for APIs and WebSockets for real-time price updates.
+1.  **Portfolio Status**: Glanceable net worth and daily P&L on your home screen.
+2.  **AI Analysis**: View portfolio sentiment and market mood without opening the app.
+3.  **Portfolio Master**: A comprehensive 4x4 monitoring dashboard for your home screen.
 
 ## Author
 

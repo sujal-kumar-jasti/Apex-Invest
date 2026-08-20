@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val appContainer: AppContainer by lazy { (application as ApexApplication).container }
-    private val webclientid = "253879412042-r92pr90lm5r852140ra66aphf30qseo0.apps.googleusercontent.com"
+    private val webclientid = com.apexinvest.app.BuildConfig.GOOGLE_WEB_CLIENT_ID
     private lateinit var prefs: SharedPreferences
 
     private val authViewModel: AuthViewModel by viewModels {

@@ -34,6 +34,7 @@ android {
         vectorDrawables { useSupportLibrary = true }
 
         buildConfigField("String", "CHAT_API_KEY", "\"${localProperties.getProperty("CHAT_API_KEY") ?: ""}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProperties.getProperty("GOOGLE_WEB_CLIENT_ID") ?: ""}\"")
     }
 
     compileOptions {

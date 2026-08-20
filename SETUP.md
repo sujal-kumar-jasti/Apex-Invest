@@ -1,59 +1,73 @@
-# Installation & Configuration Guide
+# Project Setup Guide
 
-Follow these steps to configure the development environment and build the **Apex Invest** application.
+Follow these steps to set up the development environment and build the Apex Invest application.
 
-## 1. Configure Firebase
+## 1. Prerequisites
 
-The application uses Firebase for Authentication and Cloud Sync.
+- **Android Studio**: Ladybug (2024.2.1) or newer is recommended.
+- **Java JDK**: Version 21 (configured in `build.gradle.kts`).
+- **Android SDK**: Target SDK 37, Minimum SDK 29.
 
-**Important Security Warning:**
-- You **must** replace `app/google-services.json` with your own configuration file downloaded from the [Firebase Console](https://console.firebase.google.com/).
-- It is **highly recommended** to add `app/google-services.json` to your `.gitignore` file to prevent leaking credentials.
-- Ensure **Google Sign-In** is enabled in your Firebase project settings if you wish to use that feature.
+## 2. API Key Configuration
 
-## 2. Distributed Backend Configuration
+The application requires specific API keys to be configured in your `local.properties` file. These keys are injected into the app at build time and are not tracked by Git for security.
 
-Apex Invest relies on a set of micro-backends hosted on **Hugging Face Spaces** and **Render**.
+Open the `local.properties` file in your project root and add the following lines:
 
-1. **Verify Backend Status:** Ensure the relevant Hugging Face Spaces are active. If a Space is "Paused" or "Building," the corresponding feature (e.g., AI Insights or Predictions) will be unavailable.
-2. **Updating API Endpoints:**
-   - All backend URLs are centralized in the `AppContainer.kt` file located in `com.apexinvest.app.data`.
-   - If you deploy your own versions of the sentiment models or prediction engines, update the URLs in `AppContainer.kt`:
-     ```kotlin
-     // Example from AppContainer.kt
-     private val pythonRetrofit by lazy {
-         Retrofit.Builder()
-             .baseUrl("https://your-custom-space.hf.space/")
-             // ...
-     }
-     ```
+```properties
+# Path to your Android SDK
+sdk.dir=/path/to/your/sdk
 
-## 3. Security & Local Storage
+# API Key for Apex AI (Gemini)
+CHAT_API_KEY=YOUR_CHAT_API_KEY_HERE
 
-The app uses **Google Tink (AEAD)** for encrypted local storage of session tokens and user data. This is initialized automatically in `SessionManager.kt`. No manual configuration is required for the encryption keys as they use the Android Keystore system.
+# Google Web Client ID for Google Sign-In
+GOOGLE_WEB_CLIENT_ID=YOUR_GOOGLE_CLIENT_ID_HERE
+```
+
+Replace `YOUR_CHAT_API_KEY_HERE` and `YOUR_GOOGLE_CLIENT_ID_HERE` with your actual credentials.
+
+## 3. Distributed Backend Architecture
+
+Apex Invest relies on a complex network of backend services. All endpoints are centralized in `com.apexinvest.app.data.AppContainer`.
+
+### Core Services
+- **User & Auth (Render)**: `https://apexinvest-api-5ql5.onrender.com/`
+  - Manages JWT authentication, Google Sign-In, and cloud synchronization for trades and watchlists.
+- **Market Data Engine (Hugging Face)**: `https://sujal7899-prognos-data-engine.hf.space/`
+  - Provides trending stocks, global indices, commodities data, and news feeds.
+
+### AI & Analytics Cluster
+- **Prediction Engine (Hugging Face)**: `https://swapna7899-prognosai-fastapi-backend-1.hf.space/`
+  - Handles asynchronous Monte Carlo simulations and portfolio health analysis.
+- **Ideas Generator (Hugging Face)**: `https://sujal8310-apex-invest-ideas-generator.hf.space/`
+  - Generates thematic and personalized investment suggestions.
+- **Deep Stock Details (Hugging Face)**: 
+  - Global: `https://sujal7899-stocks-api.hf.space/`
+  - Indian: `https://sujal7337-stock-details.hf.space/`
+  - Provides full technical/fundamental data and AI qualitative analysis.
+
+### External Data Providers
+- **Yahoo Finance**: Primary source for historical charts and company financials.
+- **TradingView**: Powers real-time price streaming via WebSockets and ticker search.
+- **Support APIs**: Includes email verification (Eva) and live currency rates (ExchangeRate-API).
 
 ## 4. Build and Run
 
-### Prerequisites
-- **Android Studio:** Hedgehog or newer recommended.
-- **Java JDK:** 11 or 17.
-- **Android SDK:** API Level 26+.
+1. **Open Project**: Open the project in Android Studio.
+2. **Sync Gradle**: Click "Sync Project with Gradle Files" in the top-right toolbar.
+3. **Run App**: Select a connected device or emulator and click the "Run" button.
 
-### Build Steps
-1. Open the project in **Android Studio**.
-2. Perform a **Gradle Sync** to download dependencies.
-3. Build the application using the IDE or the command line:
-
+### Command Line Build
+To build the APK from the terminal, use:
 ```bash
-# Assemble the debug APK
 ./gradlew assembleDebug
 ```
 
-4. Install on a connected device or emulator:
-```bash
-./gradlew installDebug
-```
+The generated APK will be located in `app/build/outputs/apk/debug/`.
 
-### Known Setup Issues
-- **Yahoo Finance Crumb:** The app automatically attempts to fetch a session crumb from Yahoo Finance. If price updates fail, ensure your network allows connections to `query1.finance.yahoo.com`.
-- **Render Cold Start:** The Auth backend (hosted on Render) may experience "cold starts." If login is slow initially, wait 30-60 seconds for the server to wake up.
+## 5. Security and Storage
+
+- **Data Encryption**: The app uses Google Tink (AEAD) to encrypt sensitive user data (tokens, emails) stored in SharedPreferences.
+- **Local Caching**: Stock data and portfolio details are cached in a local Room database to support offline viewing.
+- **Keystore**: Master encryption keys are managed by the Android Keystore system.
