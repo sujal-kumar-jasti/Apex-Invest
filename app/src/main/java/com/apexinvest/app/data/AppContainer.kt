@@ -337,7 +337,7 @@ class AppContainer(private val context: Context) {
                 marketDataRepository = marketDataRepository,
                 aiAnalysisRepository = aiAnalysisRepository,
                 actionDispatcher = com.apexinvest.app.util.AppActionDispatcher(portfolioViewModel),
-                apiKey = "AQ.Ab8RN6JU8ZJtWxAWtP9wrvV-XKA3R2ROFSB4LocWT84nYHSCjw",
+                apiKey = com.apexinvest.app.BuildConfig.CHAT_API_KEY,
                 voiceManager = com.apexinvest.app.util.VoiceAssistantManager(context),
                 sessionManager = sessionManager
             ) as T

@@ -32,6 +32,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
+
+        buildConfigField("String", "CHAT_API_KEY", "\"${localProperties.getProperty("CHAT_API_KEY") ?: ""}\"")
     }
 
     compileOptions {
