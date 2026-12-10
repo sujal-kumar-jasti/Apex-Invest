@@ -225,6 +225,7 @@ class AppContainer(private val context: Context) {
 
     val marketDataRepository by lazy {
         MarketDataRepository(
+            context = context,
             yahooFinanceApiService = yahooFinanceApiService,
             tradingViewApiService = tradingViewStockApiService,
             currencyApiService = currencyService,

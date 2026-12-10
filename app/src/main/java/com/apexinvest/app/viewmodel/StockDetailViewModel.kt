@@ -163,6 +163,10 @@ class StockDetailViewModel(
 
         // Check if symbol changed
         if (currentData?.ticker?.uppercase(Locale.ROOT) != normalizedSymbol) {
+            _activeCandles.value = emptyList()
+            _fiveYearCandles.value = emptyList()
+            _financialsState.value = FinancialsUiState.Loading
+
             viewModelScope.launch(Dispatchers.Default) {
                 // Check if we have cached data before showing full Loading state
                 val sessionData = SessionPriceCache.get(normalizedSymbol)
@@ -178,8 +182,6 @@ class StockDetailViewModel(
                 if (!hasAnyData) {
                     _stockDetailState.value = StockDetailState.Loading
                 }
-                
-                _financialsState.value = FinancialsUiState.Loading
 
                 val initialPrice = sessionData?.price ?: ramSparkline.lastOrNull() ?: localStock?.currentPrice ?: localWatch?.lastPrice ?: 0.0
                 val initialChange = sessionData?.change ?: localStock?.dailyChange ?: localWatch?.dailyChange ?: 0.0
@@ -563,6 +565,9 @@ class StockDetailViewModel(
 
     fun loadFinancialsCharts(symbol: String, forceRefresh: Boolean = false) {
         financialsJob?.cancel()
+        if (forceRefresh || _financialsState.value !is FinancialsUiState.Success) {
+            _financialsState.value = FinancialsUiState.Loading
+        }
         financialsJob = viewModelScope.launch(Dispatchers.IO) {
             stockDetailsRepository.getFinancialsChartSlice(symbol, forceRefresh)
                 .onSuccess { data -> _financialsState.value = FinancialsUiState.Success(data) }

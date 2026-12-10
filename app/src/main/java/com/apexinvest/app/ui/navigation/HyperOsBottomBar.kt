@@ -60,13 +60,13 @@ private val pillTabs = listOf(
     PillTab(TAB_IDEAS, R.drawable.gemini, "Ideas")
 )
 
-private val BarHeight = 62.dp
+private val BarHeight = 66.dp
 private val GapToProfile = 12.dp
 private val HighlightInset = 4.dp
 private val TabIconSize = 24.dp
 private val ProfileIconSize = 36.dp
 private val IconTextGap = 2.dp
-private val BarSidePadding = 24.dp
+private val BarSidePadding = 20.dp
 private val BarBottomPadding = 24.dp
 private val BarElevation = 16.dp
 private val PillShape = RoundedCornerShape(percent = 50)

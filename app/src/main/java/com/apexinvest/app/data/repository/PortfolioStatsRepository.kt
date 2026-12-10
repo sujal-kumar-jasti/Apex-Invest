@@ -29,7 +29,7 @@ class PortfolioStatsRepository(
     suspend fun getUnifiedPortfolioStats(): UnifiedPortfolioStats = withContext(Dispatchers.IO) {
         val portfolio = portfolioDao.getAllStocks().first()
         val isUsd = sessionManager.isUsdPreferred()
-        val rates = marketDataRepository.getUnifiedRates()
+        val rates = marketDataRepository.getConversionRates()
         val currencySymbol = com.apexinvest.app.util.getCurrencySymbol(if (isUsd) "USD" else "INR")
 
         val stats = com.apexinvest.app.util.MathUtils.calculatePortfolioStats(

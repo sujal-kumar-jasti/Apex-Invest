@@ -251,7 +251,6 @@ fun StockDetailScreen(
 
     LaunchedEffect(symbol, isConnected) {
         stockDetailViewModel.loadStockDetails(symbol, "1D")
-        stockDetailViewModel.loadFinancialsCharts(symbol)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current

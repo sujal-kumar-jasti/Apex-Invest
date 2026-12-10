@@ -1,6 +1,8 @@
 package com.apexinvest.app.data.repository
 
+import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import com.apexinvest.app.api.CurrencyApiService
 import com.apexinvest.app.api.TradingViewStockApiService
 import com.apexinvest.app.api.YahooFinanceApiService
@@ -12,12 +14,14 @@ import com.apexinvest.app.api.util.YahooAuthManager
 import com.apexinvest.app.api.util.YahooParser
 import com.apexinvest.app.util.StockMetadataUtils
 import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 class MarketDataRepository(
+    private val context: Context,
     private val yahooFinanceApiService: YahooFinanceApiService,
     private val tradingViewApiService: TradingViewStockApiService,
     private val currencyApiService: CurrencyApiService,
@@ -26,7 +30,30 @@ class MarketDataRepository(
     private val tag = "MarketDataRepository"
     val globalPriceUpdates = MutableSharedFlow<PriceUpdate>(extraBufferCapacity = 128)
     var lastPriceSyncTime = 0L
-    private var cachedRatesMap: Map<String, Double> = mapOf("INR" to DEFAULT_INR_RATE, "USD" to 1.0)
+    private var cachedRatesMap: Map<String, Double> = loadPersistedRates()
+
+    private fun loadPersistedRates(): Map<String, Double> {
+        return try {
+            val json = context.getSharedPreferences("currency_rates_cache", Context.MODE_PRIVATE)
+                .getString("rates_json", null)
+            if (!json.isNullOrBlank()) {
+                val type = object : TypeToken<Map<String, Double>>() {}.type
+                val map: Map<String, Double>? = gson.fromJson(json, type)
+                if (!map.isNullOrEmpty() && map.containsKey("INR")) return map
+            }
+            mapOf("INR" to DEFAULT_INR_RATE, "USD" to 1.0)
+        } catch (_: Exception) {
+            mapOf("INR" to DEFAULT_INR_RATE, "USD" to 1.0)
+        }
+    }
+
+    private fun persistRates(rates: Map<String, Double>) {
+        try {
+            context.getSharedPreferences("currency_rates_cache", Context.MODE_PRIVATE).edit {
+                putString("rates_json", gson.toJson(rates))
+            }
+        } catch (_: Exception) {}
+    }
     private val sparklineMemCache = ConcurrentHashMap<String, List<Double>>()
 
     fun getSparklineCache(): Map<String, List<Double>> = sparklineMemCache
@@ -208,9 +235,15 @@ class MarketDataRepository(
     }
 
     suspend fun getConversionRates(forceRefresh: Boolean = false): Map<String, Double> = withContext(Dispatchers.IO) {
+        if (!forceRefresh && cachedRatesMap.size > 2 && cachedRatesMap.containsKey("INR")) {
+            return@withContext cachedRatesMap
+        }
         try {
             val response = currencyApiService.getExchangeRates("USD")
-            cachedRatesMap = response.rates
+            if (response.rates.isNotEmpty()) {
+                cachedRatesMap = response.rates
+                persistRates(response.rates)
+            }
             cachedRatesMap
         } catch (_: Exception) {
             cachedRatesMap
@@ -234,7 +267,12 @@ class MarketDataRepository(
         }
     }
 
-    fun getUnifiedRates(): Map<String, Double> = cachedRatesMap
+    fun getUnifiedRates(): Map<String, Double> {
+        if (cachedRatesMap.size <= 2) {
+            cachedRatesMap = loadPersistedRates()
+        }
+        return cachedRatesMap
+    }
 
     fun getConversionRate(): Double = cachedRatesMap["INR"] ?: DEFAULT_INR_RATE
 

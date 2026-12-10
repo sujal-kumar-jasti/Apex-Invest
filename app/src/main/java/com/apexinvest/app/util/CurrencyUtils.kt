@@ -83,12 +83,16 @@ fun getConvertedValue(
     val targetCurrency = if (targetIsUsd) "USD" else "INR"
     
     if (sourceCurrency.equals(targetCurrency, ignoreCase = true)) return value
+
+    val defaultInrRate = 84.0
     
     // 1. Convert source to USD
     val valueInUsd = if (sourceCurrency.uppercase() == "USD") {
         value
     } else {
         val sourceRateToUsd = rates[sourceCurrency.uppercase()]
+            ?: if (sourceCurrency.uppercase() == "INR") defaultInrRate else null
+
         if (sourceRateToUsd == null || sourceRateToUsd <= 0.0) return value
         value / sourceRateToUsd
     }
@@ -97,7 +101,8 @@ fun getConvertedValue(
     return if (targetCurrency == "USD") {
         valueInUsd
     } else {
-        val targetRateFromUsd = rates[targetCurrency] ?: 1.0
+        val targetRateFromUsd = rates[targetCurrency] ?: defaultInrRate
+
         if (targetRateFromUsd <= 0.0) valueInUsd else valueInUsd * targetRateFromUsd
     }
 }
