@@ -693,6 +693,7 @@ fun AuthInput(
 ) {
     val appColors = LocalAppColors.current
 
+    @Suppress("DEPRECATION")
     val visualTransformation = remember(isPassword) {
         if (isPassword) PasswordVisualTransformation() else VisualTransformation.None
     }

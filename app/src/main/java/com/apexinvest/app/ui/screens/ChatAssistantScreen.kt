@@ -602,7 +602,7 @@ fun PremiumBarChart(data: List<ChartEntry>) {
                         return barComponents[0]
                     }
                 },
-                columnCollectionSpacing = 16.dp
+                groupSpacing = 16.dp
             ),
             startAxis = VerticalAxis.rememberStart(
                 label = rememberTextComponent(

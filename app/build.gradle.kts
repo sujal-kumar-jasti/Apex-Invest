@@ -22,6 +22,7 @@ kotlin {
 android {
     namespace = "com.apexinvest.app"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.apexinvest.app"
@@ -90,6 +91,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.room.ktx)
+    //noinspection LoginCredentials
     implementation(libs.googleid)
     implementation(libs.material)
     debugImplementation(libs.androidx.compose.ui.tooling)
@@ -112,6 +114,7 @@ dependencies {
     implementation(libs.androidx.glance.material3)
 
     // Explicitly keeping important core libraries that might be used directly
+    //noinspection LoginCredentials
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.core)
