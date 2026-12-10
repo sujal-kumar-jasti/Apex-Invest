@@ -226,6 +226,7 @@ fun ChatAssistantScreen(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         modifier = Modifier
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .fillMaxSize()
     ) { padding ->
@@ -327,7 +328,7 @@ fun ChatBubble(message: ChatMessage, isDark: Boolean) {
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         pageSpacing = 16.dp
                     ) { page ->
                         AIChartContent(message.charts[page], isDark)

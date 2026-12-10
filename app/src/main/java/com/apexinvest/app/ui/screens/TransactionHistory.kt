@@ -136,6 +136,7 @@ fun TransactionHistory(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .then(
                 if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
@@ -288,7 +289,7 @@ private fun TransactionSummaryCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 12.dp)
             .padding(bottom = 4.dp),
         shape = RoundedCornerShape(32.dp),
         tonalElevation = 8.dp,
@@ -386,7 +387,7 @@ private fun TransactionRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 12.dp),
         shape = RoundedCornerShape(20.dp),
         color = cardBg,
         border = if (isSelected) {

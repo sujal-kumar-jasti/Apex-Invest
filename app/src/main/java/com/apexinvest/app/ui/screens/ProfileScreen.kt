@@ -290,6 +290,7 @@ fun ProfileScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .then(
                 if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
@@ -305,7 +306,7 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(scrollState)
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 12.dp)
             ) {
                 UserProfileCard(
                     email = userEmail,
@@ -646,7 +647,7 @@ fun SettingsTile(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

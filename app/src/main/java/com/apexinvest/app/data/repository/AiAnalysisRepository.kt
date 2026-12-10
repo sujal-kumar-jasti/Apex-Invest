@@ -76,8 +76,24 @@ class AiAnalysisRepository(
         }
     }
 
-    fun getCachedDeepAnalysisSync(symbol: String): DeepAnalysisResponse? {
-        return deepCache[symbol.uppercase().trim()]
+    suspend fun getCachedDeepAnalysisSync(symbol: String): DeepAnalysisResponse? {
+        val clean = symbol.uppercase().trim()
+        val mem = deepCache[clean]
+        if (mem != null) return mem
+
+        // Check Room DB
+        try {
+            val dbCached = analysisCacheDao.getAnalysisCache("DEEP_$clean")
+            if (dbCached != null && dbCached.dataJson.isNotEmpty()) {
+                val data = gson.fromJson(dbCached.dataJson, DeepAnalysisResponse::class.java)
+                if (data != null) {
+                    deepCache[clean] = data
+                    return data
+                }
+            }
+        } catch (_: Exception) {}
+
+        return null
     }
 
     fun getPortfolioAnalysisFlow(
@@ -90,7 +106,14 @@ class AiAnalysisRepository(
         val cached = analysisCacheDao.getAnalysisCache(cacheKey)
 
         val data = cached?.let {
-            try { gson.fromJson(it.dataJson, PortfolioSummary::class.java) } catch (_: Exception) { null }
+            try { 
+                val summary = gson.fromJson(it.dataJson, PortfolioSummary::class.java)
+                summary?.stockBreakdowns?.forEach { breakdown ->
+                    val k = breakdown.symbol.uppercase().trim()
+                    if (k.isNotEmpty()) deepCache[k] = breakdown
+                }
+                summary
+            } catch (_: Exception) { null }
         }
 
         val isExpired = cached == null || (System.currentTimeMillis() - cached.timestamp > 86_400_000L)
@@ -117,6 +140,17 @@ class AiAnalysisRepository(
                     analysisCacheDao.insertAnalysisCache(
                         AnalysisCacheEntity(cacheKey, gson.toJson(res), currentSignature, System.currentTimeMillis())
                     )
+
+                    // Also promote and cache individual stock predictions into deepCache and Room DB
+                    res.stockBreakdowns.forEach { breakdown ->
+                        val k = breakdown.symbol.uppercase().trim()
+                        if (k.isNotEmpty()) {
+                            deepCache[k] = breakdown
+                            analysisCacheDao.insertAnalysisCache(
+                                AnalysisCacheEntity("DEEP_$k", gson.toJson(breakdown), "", System.currentTimeMillis())
+                            )
+                        }
+                    }
 
                     onUpdate()
 

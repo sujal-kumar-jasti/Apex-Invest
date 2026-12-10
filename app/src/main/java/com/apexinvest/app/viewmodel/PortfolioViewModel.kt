@@ -165,11 +165,11 @@ class PortfolioViewModel(
     val themeMode = _themeMode.asStateFlow()
 
     val notifications = notificationRepository.allNotifications.stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+        viewModelScope, SharingStarted.Eagerly, emptyList()
     )
 
     val transactions = transactionRepository.getAllTransactionHistory().stateIn(
-        viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList()
+        viewModelScope, SharingStarted.Eagerly, emptyList()
     )
 
     fun markNotificationAsRead(id: Int) {
@@ -199,22 +199,29 @@ class PortfolioViewModel(
     fun checkBackgroundPermissions(context: android.content.Context) {
         if (prefs.getBoolean("optimization_hub_dismissed", false)) {
             _backgroundPermissionsGranted.value = true
+            _isAutostartGranted.value = true
+            _isBatteryOptimizationIgnored.value = true
             return
         }
 
-        val powerManager = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
-        val batteryIgnored = powerManager.isIgnoringBatteryOptimizations(context.packageName)
-        _isBatteryOptimizationIgnored.value = batteryIgnored
-        
-        var autostartGranted = true
-        if (android.os.Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) || 
-            android.os.Build.MANUFACTURER.equals("POCO", ignoreCase = true)) {
-            autostartGranted = checkMiuiAutostart(context)
+        try {
+            val powerManager = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+            val batteryIgnored = powerManager.isIgnoringBatteryOptimizations(context.packageName)
+            _isBatteryOptimizationIgnored.value = batteryIgnored
+            
+            var autostartGranted = true
+            if (android.os.Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) || 
+                android.os.Build.MANUFACTURER.equals("POCO", ignoreCase = true) ||
+                android.os.Build.MANUFACTURER.equals("Redmi", ignoreCase = true)) {
+                autostartGranted = checkMiuiAutostart(context)
+            }
+            _isAutostartGranted.value = autostartGranted
+            
+            // Non-intrusive: Do not nag on launch if either setting is already optimal
+            _backgroundPermissionsGranted.value = batteryIgnored || autostartGranted
+        } catch (e: Exception) {
+            _backgroundPermissionsGranted.value = true
         }
-        _isAutostartGranted.value = autostartGranted
-        
-        android.util.Log.d("PortfolioVM", "Background Perms: BatteryIgnore=$batteryIgnored, Autostart=$autostartGranted")
-        _backgroundPermissionsGranted.value = batteryIgnored && autostartGranted
     }
 
     fun dismissBackgroundWarning() {
@@ -376,22 +383,26 @@ class PortfolioViewModel(
                 .distinctUntilChanged { old, new ->
                     val structureMatch = old.first.size == new.first.size && old.second.size == new.second.size
                     val pricesMatch = old.first.zip(new.first).all { (o, n) -> o.currentPrice == n.currentPrice && o.quantity == n.quantity }
-                    structureMatch && pricesMatch
+                    val watchlistMatch = old.second.zip(new.second).all { (o, n) -> o.lastPrice == n.lastPrice }
+                    structureMatch && pricesMatch && watchlistMatch
                 }
                 .collectLatest { (portfolio, watchlist) ->
                     val oldPortfolio = _uiState.value.portfolio
+                    val oldWatchlist = _uiState.value.watchlist
                     _uiState.update { it.copy(portfolio = portfolio, watchlist = watchlist) }
 
-                    // Fetch prices for new symbols
-                    val currentSymbols = portfolio.map { it.symbol.uppercase() }.toSet()
-                    val oldSymbols = oldPortfolio.map { it.symbol.uppercase() }.toSet()
+                    // Fetch prices for new portfolio/watchlist symbols or any watchlist item with 0.0 price
+                    val currentSymbols = (portfolio.map { it.symbol.uppercase() } + watchlist.map { it.symbol.uppercase() }).toSet()
+                    val oldSymbols = (oldPortfolio.map { it.symbol.uppercase() } + oldWatchlist.map { it.symbol.uppercase() }).toSet()
                     val newSymbols = currentSymbols - oldSymbols
-                    
-                    if (newSymbols.isNotEmpty()) {
+                    val zeroPriceWatchlist = watchlist.filter { it.lastPrice <= 0.0 }.map { it.symbol.uppercase() }.toSet()
+
+                    val symbolsToFetch = newSymbols + zeroPriceWatchlist
+
+                    if (symbolsToFetch.isNotEmpty()) {
                         viewModelScope.launch(Dispatchers.IO) {
-                            newSymbols.forEach { sym ->
-                                // This uses the standard YahooParser rolling window logic used during login
-                                portfolioSyncRepository.fetchAndUpdatePrice(sym)
+                            symbolsToFetch.forEach { sym ->
+                                portfolioSyncRepository.fetchAndUpdatePrice(sym, forceNetwork = true)
                             }
                             calculateDashboardData()
                         }
@@ -479,8 +490,11 @@ class PortfolioViewModel(
         sparklineMutex.withLock {
             var currentSparklines = _sparklineCache.value.toMutableMap()
             
+            // Include both Portfolio AND Watchlist stocks so mini charts render for both
+            val allSymbolsToCache = (list.map { it.symbol } + watchlistStocks.value.map { it.symbol }).distinct()
+
             // CHECK STABILITY: If sparklines are missing for ANY stock, fetch them before trying to render
-            val isMissingSparklines = list.any { !currentSparklines.containsKey(it.symbol) || currentSparklines[it.symbol].isNullOrEmpty() }
+            val isMissingSparklines = allSymbolsToCache.any { !currentSparklines.containsKey(it) || currentSparklines[it].isNullOrEmpty() }
             val isStale = (currentTime - lastChartShiftTime > 300_000) // Re-sync every 5 mins
 
             if (currentSignature != lastPortfolioSignature || isMissingSparklines || isStale) {
@@ -490,10 +504,12 @@ class PortfolioViewModel(
                 if (isMissingSparklines) {
                     portfolioSyncRepository.syncAllDataAndPrices(forceFullRefresh = true)
                 } else {
-                    portfolioSyncRepository.prefetchSparklines(list.map { it.symbol })
+                    portfolioSyncRepository.prefetchSparklines(allSymbolsToCache)
                 }
                 
-                currentSparklines = list.associateBy({ it.symbol }, { portfolioRepository.getCachedSparklineDtoSync(it.symbol) }).toMutableMap()
+                allSymbolsToCache.forEach { sym ->
+                    currentSparklines[sym] = portfolioRepository.getCachedSparklineDtoSync(sym)
+                }
                 lastPortfolioSignature = currentSignature
                 lastChartShiftTime = currentTime
             }
@@ -646,12 +662,27 @@ class PortfolioViewModel(
             transactionRepository.recordTrade(symbol, if (isBuy) TransactionType.BUY else TransactionType.SELL, q, p, dateStr)
             val msgPrefix = if (isMarketOrder) "Market order filled: " else "Manual trade recorded: "
             _uiMessage.value = UiMessage("$msgPrefix${if (isBuy) "Bought" else "Sold"} $q shares of $symbol", MessageType.SUCCESS)
-        }
+         }
     }
 
     fun addWatchlistStock(symbol: String) {
+        val s = symbol.uppercase().trim()
         viewModelScope.launch(Dispatchers.IO) {
-            watchlistRepository.addStockToWatchlist(symbol, com.apexinvest.app.api.models.MarketData())
+            val session = com.apexinvest.app.data.util.SessionPriceCache.get(s)
+            val initialData = if (session != null && session.price > 0.0) {
+                com.apexinvest.app.api.models.MarketData(
+                    price = session.price,
+                    change = session.change,
+                    changePercent = session.changePercent,
+                    previousClose = session.previousClose
+                )
+            } else {
+                com.apexinvest.app.api.models.MarketData()
+            }
+            
+            watchlistRepository.addStockToWatchlist(s, initialData)
+            portfolioSyncRepository.fetchAndUpdatePrice(s, forceNetwork = true)
+            calculateDashboardData()
         }
     }
     fun deleteWatchlistStock(symbol: String) { viewModelScope.launch(Dispatchers.IO) { watchlistRepository.deleteWatchlistStock(symbol) } }

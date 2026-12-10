@@ -10,6 +10,7 @@ import com.apexinvest.app.ui.navigation.TAB_PROFILE
 import com.apexinvest.app.viewmodel.PortfolioViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 
 sealed class AppAction {
     data class Navigate(val route: String) : AppAction()
@@ -85,7 +86,9 @@ class AppActionDispatcher(
         }
     }
 
-    fun navigateTo(screenName: String, params: Map<String, String>? = null) {
+    fun navigateTo(screenName: String) = navigateTo(screenName, null)
+
+    fun navigateTo(screenName: String, params: Map<String, String>?) {
         val route = when (screenName.lowercase()) {
             "dashboard", "home" -> TAB_HOME
             "portfolio" -> Screen.Portfolio.route
@@ -139,9 +142,38 @@ class AppActionDispatcher(
         return list.ifEmpty { listOf("WATCHLIST_EMPTY") }
     }
 
-    fun getRecentTransactions(): List<String> {
-        val list = portfolioViewModel.transactions.value.take(10).map { "[ID:${it.id}] ${it.type} ${it.quantity} ${it.symbol} @ ${it.price}" }
-        return list.ifEmpty { listOf("NO_TRANSACTIONS_FOUND") }
+    fun getWatchlistDetails(): List<Map<String, Any>> {
+        val list = portfolioViewModel.watchlistStocks.value
+        val isUsd = isUsd()
+        val rates = getRates()
+        val currencySym = getCurrencySymbol()
+
+        return list.map { stock ->
+            val price = if (stock.lastPrice > 0.0) stock.lastPrice else com.apexinvest.app.data.util.SessionPriceCache.get(stock.symbol)?.price ?: 0.0
+            val changePct = if (stock.lastPrice > 0.0) stock.changePercent else com.apexinvest.app.data.util.SessionPriceCache.get(stock.symbol)?.changePercent ?: 0.0
+            val convertedPrice = com.apexinvest.app.util.getConvertedValue(price, stock.symbol, isUsd, rates)
+
+            mapOf(
+                "symbol" to stock.symbol,
+                "company_name" to stock.companyName,
+                "price" to convertedPrice,
+                "price_formatted" to "$currencySym${String.format(java.util.Locale.US, "%,.2f", convertedPrice)}",
+                "change_percent" to changePct,
+                "change_percent_formatted" to String.format(java.util.Locale.US, "%+.2f%%", changePct)
+            )
+        }
+    }
+
+    suspend fun getRecentTransactions(): List<String> {
+        val list = try {
+            val liveList = portfolioViewModel.transactions.value
+            if (liveList.isNotEmpty()) liveList
+            else portfolioViewModel.transactionRepository.getAllTransactionHistory().first()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val mapped = list.take(15).map { "[ID:${it.id}] ${it.type} ${it.quantity} ${it.symbol} @ $${it.price}" }
+        return mapped.ifEmpty { listOf("NO_TRANSACTIONS_FOUND") }
     }
 
     fun getPortfolioAnalytics(): Map<String, Any> {
@@ -196,7 +228,9 @@ class AppActionDispatcher(
 
     fun getCurrentScreen(): String = currentScreenName
 
-    fun performAppAction(actionName: String, params: Map<String, String>? = null) {
+    fun performAppAction(actionName: String) = performAppAction(actionName, null)
+
+    fun performAppAction(actionName: String, params: Map<String, String>?) {
         val normalizedAction = actionName.lowercase()
         Log.d("AppActionDispatcher", "performAppAction: $normalizedAction with params: $params")
         

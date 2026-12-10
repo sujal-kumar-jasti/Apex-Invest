@@ -133,6 +133,7 @@ fun DeepAnalysisScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
     ) {
         CommonScreenHeader(
@@ -221,8 +222,8 @@ fun DeepAnalysisScreen(
 private fun AnalysisContent(stock: DeepAnalysisResponse, isDark: Boolean) {
     val appColors = LocalAppColors.current
     LazyColumn(
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 80.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {

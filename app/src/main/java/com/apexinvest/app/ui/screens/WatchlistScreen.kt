@@ -106,6 +106,7 @@ fun WatchlistScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .then(
                 if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
@@ -178,14 +179,24 @@ fun WatchlistScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 100.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 100.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(watchlist, key = { it.symbol }) { stock ->
                         // Memoize stable properties
                         val passCurrency = remember(stock.symbol) { guessCurrencyFromSymbol(stock.symbol) }
-                        val convertedPrice = remember(stock.lastPrice, uiState.isUsd, uiState.rates) {
-                            getConvertedValue(stock.lastPrice, stock.symbol, uiState.isUsd, uiState.rates)
+                        val rawPrice = remember(stock.lastPrice, sparklineCache) {
+                            if (stock.lastPrice > 0.0) stock.lastPrice
+                            else com.apexinvest.app.data.util.SessionPriceCache.get(stock.symbol)?.price
+                                ?: sparklineCache[stock.symbol]?.lastOrNull()?.close
+                                ?: 0.0
+                        }
+                        val rawChange = remember(stock.changePercent, stock.symbol) {
+                            if (stock.lastPrice > 0.0) stock.changePercent
+                            else com.apexinvest.app.data.util.SessionPriceCache.get(stock.symbol)?.changePercent ?: stock.changePercent
+                        }
+                        val convertedPrice = remember(rawPrice, uiState.isUsd, uiState.rates) {
+                            getConvertedValue(rawPrice, stock.symbol, uiState.isUsd, uiState.rates)
                         }
                         val historyData = remember(stock.symbol, sparklineCache) {
                             sparklineCache[stock.symbol]?.map { it.close } ?: emptyList()
@@ -196,7 +207,7 @@ fun WatchlistScreen(
                                 symbol = stock.symbol,
                                 companyName = stock.companyName,
                                 price = convertedPrice,
-                                percentChange = stock.changePercent,
+                                percentChange = rawChange,
                                 isUsd = uiState.isUsd,
                                 historyData = historyData,
                                 isDark = isDark,

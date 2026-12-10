@@ -225,6 +225,7 @@ fun ExploreScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .then(
                 if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
@@ -239,16 +240,16 @@ fun ExploreScreen(
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSearchActiveChange(false) })
         }
 
-        // Search bar
+        // Search bar (Solid background)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = if (isTopBannerVisible) 10.dp else 0.dp)
-                .padding(start = 20.dp, end = 20.dp)
+                .padding(start = 12.dp, end = 12.dp)
                 .height(54.dp)
-                .shadow(elevation = if (isDark) 16.dp else 8.dp, shape = CircleShape, spotColor = ThemePurple.copy(0.2f))
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.98f), CircleShape)
-                .border(1.2.dp, if (isDark) Color.White.copy(0.15f) else Color.Black.copy(0.1f), CircleShape)
+                .shadow(elevation = if (isDark) 12.dp else 6.dp, shape = CircleShape, spotColor = ThemePurple.copy(0.2f))
+                .background(if (isDark) Color(0xFF1B1B20) else Color.White, CircleShape)
+                .border(1.2.dp, if (isDark) Color(0x30FFFFFF) else Color(0xFFE2E8F0), CircleShape)
                 .clip(CircleShape)
                 .clickable { onSearchActiveChange(true) },
             contentAlignment = Alignment.CenterStart
@@ -256,7 +257,7 @@ fun ExploreScreen(
             Row(modifier = Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Search, null, Modifier.size(20.dp), tint = ThemePurple)
                 Spacer(Modifier.width(12.dp))
-                Text("Search markets, stocks, indices...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                Text("Search markets, stocks, indices...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
         }
 
@@ -350,8 +351,8 @@ fun ExploreContent(
 fun IndexCardsRow(items: List<CommodityUiModel>, expectedCount: Int, isLoading: Boolean, colors: ExploreThemeColors, onNavigate: (String) -> Unit) {
     LazyRow(
         modifier = Modifier.fillMaxWidth().height(120.dp),
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(expectedCount) { index ->
             if (isLoading || index >= items.size) {
@@ -370,8 +371,8 @@ fun IndexCardsRow(items: List<CommodityUiModel>, expectedCount: Int, isLoading: 
 fun TrendingCardsRow(items: List<TrendingStockDto>, expectedCount: Int, isLoading: Boolean, colors: ExploreThemeColors, onNavigate: (String) -> Unit) {
     LazyRow(
         modifier = Modifier.fillMaxWidth().height(120.dp),
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(expectedCount) { index ->
             if (isLoading || index >= items.size) {

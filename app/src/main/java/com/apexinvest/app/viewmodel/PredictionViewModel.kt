@@ -48,67 +48,45 @@ class PredictionViewModel(
     // --- FUNCTION 1: Analyze Single Stock ---
     fun analyzeStock(symbol: String, forceRefresh: Boolean = false) {
         val cleanSymbol = symbol.uppercase().trim()
+        if (cleanSymbol.isEmpty()) return
         lastAnalyzedSymbol = cleanSymbol
         val currentState = _analysisState.value
 
-        // Skip network call if data is already present and fresh
-        if (!forceRefresh && currentState is AnalysisState.Success && currentState.data.symbol == cleanSymbol) {
+        // 1. If currently displaying fresh success data for this exact symbol, skip re-evaluating
+        if (!forceRefresh && currentState is AnalysisState.Success && currentState.data.symbol.equals(cleanSymbol, ignoreCase = true)) {
             return
-        }
-
-        // OPTIMIZATION: Instant Memory Cache Check (Synchronous on Main Thread)
-        val memCached = aiAnalysisRepository.getCachedDeepAnalysisSync(cleanSymbol)
-        if (memCached != null && !forceRefresh) {
-            _analysisState.value = AnalysisState.Success(memCached)
-            return
-        }
-
-        // If we have data for a DIFFERENT symbol, clear it immediately to avoid showing wrong data
-        val isDifferentSymbol = when (currentState) {
-            is AnalysisState.Success -> currentState.data.symbol != cleanSymbol
-            is AnalysisState.Error -> currentState.data?.symbol != cleanSymbol
-            is AnalysisState.Loading -> currentState.data?.symbol != cleanSymbol
-            else -> false
-        }
-
-        if (isDifferentSymbol) {
-            _analysisState.value = AnalysisState.Idle 
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            // Re-read cache from DB (Async)
-            val updatedState = _analysisState.value
-            val existingData = when (updatedState) {
-                is AnalysisState.Success -> if (updatedState.data.symbol == cleanSymbol) updatedState.data else null
-                is AnalysisState.Error -> if (updatedState.data?.symbol == cleanSymbol) updatedState.data else null
-                is AnalysisState.Loading -> if (updatedState.data?.symbol == cleanSymbol) updatedState.data else null
-                else -> null
+            // 2. Check memory / DB cache
+            val cachedData = aiAnalysisRepository.getCachedDeepAnalysisSync(cleanSymbol)
+            if (cachedData != null && !forceRefresh) {
+                _analysisState.value = AnalysisState.Success(cachedData)
+                return@launch
             }
 
-            // Still nothing? Try DB lookup directly
-            var finalExistingData = existingData
-            if (finalExistingData == null) {
-                val dbCached = aiAnalysisRepository.getCachedAiInsights("DEEP_$cleanSymbol")
-                if (!dbCached.isNullOrEmpty()) {
-                    try {
-                        finalExistingData = com.google.gson.Gson().fromJson(dbCached, DeepAnalysisResponse::class.java)
-                        if (finalExistingData != null) {
-                            // Found it! Post success immediately to stop loading spinner
-                            _analysisState.value = AnalysisState.Success(finalExistingData)
-                        }
-                    } catch (_: Exception) {}
+            // 3. If switching symbols, reset state so previous stock's data is not shown
+            val isDifferentSymbol = when (val st = _analysisState.value) {
+                is AnalysisState.Success -> !st.data.symbol.equals(cleanSymbol, ignoreCase = true)
+                is AnalysisState.Error -> st.data?.symbol?.equals(cleanSymbol, ignoreCase = true) != true
+                is AnalysisState.Loading -> st.data?.symbol?.equals(cleanSymbol, ignoreCase = true) != true
+                else -> false
+            }
+
+            val existingData = if (!isDifferentSymbol) {
+                when (val st = _analysisState.value) {
+                    is AnalysisState.Success -> st.data
+                    is AnalysisState.Error -> st.data
+                    is AnalysisState.Loading -> st.data
+                    else -> null
                 }
-            }
+            } else null
 
-            // Only enter Loading state if we have absolutely NO data or it's a forced refresh
-            if (finalExistingData == null || forceRefresh) {
-                val msg = if (forceRefresh) "Refreshing analysis..." else "Starting analysis..."
-                _analysisState.value = AnalysisState.Loading(msg, finalExistingData)
+            if (existingData == null || forceRefresh) {
+                val msg = if (forceRefresh) "Refreshing analysis..." else "Starting AI engine..."
+                _analysisState.value = AnalysisState.Loading(msg, existingData)
             } else {
-                // STABILITY FIX: Ensure we are in SUCCESS state before starting flow to prevent blinks
-                if (_analysisState.value !is AnalysisState.Success || (_analysisState.value as AnalysisState.Success).data.symbol != cleanSymbol) {
-                    _analysisState.value = AnalysisState.Success(finalExistingData)
-                }
+                _analysisState.value = AnalysisState.Success(existingData)
             }
 
             aiAnalysisRepository.getDeepAnalysisFlow(cleanSymbol, forceRefresh).collect { (status, data) ->
@@ -117,18 +95,16 @@ class PredictionViewModel(
                         if (data != null) {
                             _analysisState.value = AnalysisState.Success(data)
                         } else {
-                            _analysisState.value = AnalysisState.Error("Failed to parse data.", finalExistingData)
+                            _analysisState.value = AnalysisState.Error("Failed to parse data.", existingData)
                         }
                     }
                     else -> {
                         if (status.startsWith("Error", ignoreCase = true) || status.startsWith("Connection Error", ignoreCase = true)) {
                             val cleanMsg = sanitizeErrorMessage(status)
-                            _analysisState.value = AnalysisState.Error(cleanMsg, data ?: finalExistingData)
+                            _analysisState.value = AnalysisState.Error(cleanMsg, data ?: existingData)
                         } else {
-                            // DONT emit generic Loading if we already have Success or finalExistingData
-                            // This is the primary fix for the "double blink"
-                            if (finalExistingData == null || forceRefresh) {
-                                _analysisState.value = AnalysisState.Loading(status, data ?: finalExistingData)
+                            if (existingData == null || forceRefresh) {
+                                _analysisState.value = AnalysisState.Loading(status, data ?: existingData)
                             }
                         }
                     }

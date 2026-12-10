@@ -1,7 +1,6 @@
 package com.apexinvest.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.apexinvest.app.ui.theme.LocalAppColors
+import com.apexinvest.app.ui.util.hyperOsClickable
 import com.apexinvest.app.util.getCurrencySymbol
 import com.apexinvest.app.util.toCleanString
 
@@ -58,10 +58,9 @@ fun CommonStockRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            // If 'glassCard' causes lag, replace it with a solid surface/shadow
             .glassCard(isDark, RoundedCornerShape(24.dp))
-            .clip(RoundedCornerShape(24.dp)) // Clips the ripple effect cleanly to the borders
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(24.dp))
+            .hyperOsClickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -147,6 +147,7 @@ fun PortfolioScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .then(
                 if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
@@ -171,7 +172,7 @@ fun PortfolioScreen(
             } ?: Box(modifier = Modifier.fillMaxWidth().statusBarsPadding().height(220.dp).padding(horizontal = 20.dp, vertical = 10.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(32.dp)))
 
             // Holdings title
-            Text("HOLDINGS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp))
+            Text("HOLDINGS", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
 
             if (canRenderHeavyList) {
                 PullToRefreshBox(
@@ -199,7 +200,7 @@ fun PortfolioScreen(
                                 val historyData = sparklineCache[stock.symbol]?.map { it.close } ?: emptyList()
                                 val convertedPrice = remember(stock.currentPrice, state.isUsd, state.rates) { getConvertedValue(stock.currentPrice, stock.symbol, state.isUsd, state.rates) }
 
-                                Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                                Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                                     CommonStockRow(
                                         symbol = stock.symbol, companyName = companyName, price = convertedPrice, percentChange = stock.changePercent,
                                         isUsd = state.isUsd, historyData = historyData, isDark = isDark, quantity = stock.quantity,

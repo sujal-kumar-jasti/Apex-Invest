@@ -77,6 +77,10 @@ class StockDetailViewModel(
     private val _activeCandles = MutableStateFlow<List<CandlePoint>>(emptyList())
     val activeCandles: StateFlow<List<CandlePoint>> = _activeCandles
 
+    // Dedicated StateFlow for 5Y compare chart candles
+    private val _fiveYearCandles = MutableStateFlow<List<CandlePoint>>(emptyList())
+    val fiveYearCandles: StateFlow<List<CandlePoint>> = _fiveYearCandles
+
     private var wsJob: Job? = null
     private var pollingJob: Job? = null
     private var detailJob: Job? = null
@@ -200,6 +204,19 @@ class StockDetailViewModel(
         } else {
             // Keep live pricing and candles for smooth transition
             _stockDetailState.value = StockDetailState.Success(currentData, isRefreshing = true)
+        }
+
+        // Auto-load financial section slice and 5Y comparison candles
+        loadFinancialsCharts(normalizedSymbol, forceRefresh)
+        viewModelScope.launch(Dispatchers.IO) {
+            stockDetailsRepository.fetchChartData(normalizedSymbol, "5y")
+                .onSuccess { chartDto ->
+                    if (chartDto.candles.isNotEmpty()) {
+                        _fiveYearCandles.value = chartDto.candles.map { dto ->
+                            CandlePoint(time = dto.time, open = dto.open, high = dto.high, low = dto.low, close = dto.close, volume = dto.volume)
+                        }
+                    }
+                }
         }
 
         detailJob?.cancel()

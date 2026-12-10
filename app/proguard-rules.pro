@@ -27,6 +27,17 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 
+# Gson & API DTO Keep Rules for R8 / ProGuard Minification
+-keepattributes Signature
+-keepattributes *Annotation*
+-keep class com.google.gson.** { *; }
+-keep class com.apexinvest.app.api.** { *; }
+-keepclassmembers class com.apexinvest.app.api.** { *; }
+-keep @androidx.annotation.Keep class * { *; }
+-keepclassmembers class * {
+    @androidx.annotation.Keep *;
+}
+
 # Uncomment this to preserve the line number information for
 # debugging stack traces.
 #-keepattributes SourceFile,LineNumberTable

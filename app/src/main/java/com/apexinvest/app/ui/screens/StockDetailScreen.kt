@@ -107,6 +107,7 @@ fun StockDetailScreen(
     val financialsState by stockDetailViewModel.financialsState.collectAsStateWithLifecycle()
     val livePricing by stockDetailViewModel.livePricing.collectAsStateWithLifecycle()
     val activeCandles by stockDetailViewModel.activeCandles.collectAsStateWithLifecycle()
+    val fiveYearCandles by stockDetailViewModel.fiveYearCandles.collectAsStateWithLifecycle()
 
     val watchlist by portfolioViewModel.watchlistStocks.collectAsStateWithLifecycle()
     val isFollowing = remember(watchlist) { watchlist.any { it.symbol == symbol } }
@@ -284,6 +285,7 @@ fun StockDetailScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .then(
                 if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
@@ -300,6 +302,7 @@ fun StockDetailScreen(
                     data = latchedData,
                     livePricing = livePricing,
                     liveCandles = activeCandles,
+                    fiveYearCandles = fiveYearCandles,
                     holding = currentHolding,
                     isDark = isDark,
                     isChartLoading = isChartLoading,
@@ -384,6 +387,7 @@ fun StockDetailContent(
     data: StockDetailsResponse,
     livePricing: MarketPricing?,
     liveCandles: List<CandlePoint>,
+    fiveYearCandles: List<CandlePoint> = emptyList(),
     holding: StockEntity?,
     isDark: Boolean,
     isChartLoading: Boolean,
@@ -401,7 +405,7 @@ fun StockDetailContent(
     val scrollState = rememberScrollState()
     var chartType by remember { mutableStateOf(ChartType.LINE) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    val loadedTabs = remember { mutableStateMapOf<Int, Boolean>().apply { put(0, true) } }
+    val loadedTabs = remember { mutableStateMapOf<Int, Boolean>().apply { put(0, true); put(1, true); put(2, true); put(3, true); put(4, true); put(5, true) } }
 
     LaunchedEffect(selectedTab) {
         loadedTabs[selectedTab] = true
@@ -480,35 +484,35 @@ fun StockDetailContent(
             hasPrePost = livePricing?.hasPrePost ?: data.marketPricing?.hasPrePost ?: true
         )
         
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
 
         // AI Deep Analysis Shortcut
         Button(
             onClick = { onNavigate(Screen.Predictions.createRoute(symbol)) },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .height(48.dp),
-            shape = RoundedCornerShape(16.dp),
+                .padding(horizontal = 12.dp)
+                .height(44.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             )
         ) {
-            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text("View AI Deep Analysis & Predictions", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("View AI Deep Analysis & Predictions", fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
 
-        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(340.dp).glassCard(isDark)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(340.dp).glassCard(isDark)) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     TimeframePills(currentRange, isDark) { onRangeSelected(it) }
                     ChartTypeToggle(chartType, isDark) { chartType = it }
                 }
-                Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp)) {
+                Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 4.dp)) {
                     if (isChartLoading && liveCandles.isEmpty()) {
                         GlassShimmer(260.dp)
                     } else {
@@ -519,29 +523,29 @@ fun StockDetailContent(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
         if (data.aiAnalystReport != null) {
             AiApexInvestCard(data.aiAnalystReport, isDark)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
         }
 
         QuickMetricsStrip(data, isDark)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
 
         DomainTabs(selectedTab, isDark) { selectedTab = it }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
 
         Crossfade(targetState = selectedTab, label = "TabPanesContent", animationSpec = tween(150)) { tab ->
-            Column(Modifier.padding(horizontal = 20.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp)) {
                 when (tab) {
                     0 -> OverviewPane(data, holding, isDark)
-                    1 -> if (loadedTabs[1] == true) TechnicalsPane(data.advancedTechnicals, isDark) else TabLoadingPlaceholder()
-                    2 -> if (loadedTabs[2] == true) ScorecardPane(financialsState, isDark) else TabLoadingPlaceholder()
-                    3 -> if (loadedTabs[3] == true) EfficiencyRiskPane(data.efficiencyMargins, data.advancedRiskMetrics, data.analystCoverage, isDark, formatAnalystRating) else TabLoadingPlaceholder()
-                    4 -> if (loadedTabs[4] == true) MomentumPane(data.historicalReturns, liveCandles, currentRange, isDark) else TabLoadingPlaceholder()
-                    5 -> if (loadedTabs[5] == true) NewsAndPeersPane(data.news, data.similarStocks, getCurrencySymbol(currencyCode), isDark, onPeerClick) else TabLoadingPlaceholder()
+                    1 -> TechnicalsPane(data.advancedTechnicals, isDark)
+                    2 -> ScorecardPane(financialsState, isDark)
+                    3 -> EfficiencyRiskPane(data.efficiencyMargins, data.advancedRiskMetrics, data.analystCoverage, isDark, formatAnalystRating)
+                    4 -> MomentumPane(data.historicalReturns, liveCandles, currentRange, isDark, fiveYearCandles)
+                    5 -> NewsAndPeersPane(data.news, data.similarStocks, getCurrencySymbol(currencyCode), isDark, onPeerClick)
                 }
-                Spacer(Modifier.height(160.dp))
+                Spacer(Modifier.height(140.dp))
             }
         }
     }

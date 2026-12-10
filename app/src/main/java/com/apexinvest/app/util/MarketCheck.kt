@@ -31,8 +31,11 @@ object MarketCheck {
 
             Log.d("MarketCheck", "Starting Check with Trending Icons")
 
-            val watchlist = container.watchlistRepository.allWatchlistStocks.first()
-            if (watchlist.isEmpty()) return
+            val watchlist = container.watchlistRepository.allWatchlistStocks.first().map { it.symbol }
+            val portfolio = container.portfolioRepository.allPortfolioStocks.first().map { it.symbol }
+            val allSymbols = (watchlist + portfolio).distinct()
+
+            if (allSymbols.isEmpty()) return
 
             val notificationRepo = container.notificationRepository
             val notificationService = container.financialNotificationService
@@ -48,18 +51,18 @@ object MarketCheck {
             val colorUp = "#4CAF50".toColorInt()
             val colorDown = "#F44336".toColorInt()
 
-            for (stock in watchlist) {
+            for (symbol in allSymbols) {
                 try {
-                    val detailResult = container.marketDataRepository.fetchLivePriceOnly(stock.symbol, cachedCandlesJson = "", cachedTimestamp = 0)
+                    val detailResult = container.marketDataRepository.fetchLivePriceOnly(symbol, cachedCandlesJson = "", cachedTimestamp = 0, forceNetwork = true)
 
                     detailResult?.let { detail ->
                         val price = detail.price
                         val change = detail.changePercent
                         totalChange += change
 
-                        // Check for major move alert (> 5%)
-                        if (abs(change) >= 5.0 && !isTestMode) {
-                            notificationService.sendPriceAlert(stock.symbol, price, change)
+                        // Check for price move alert (abs change >= 3%)
+                        if (abs(change) >= 3.0 && !isTestMode) {
+                            notificationService.sendPriceAlert(symbol, price, change)
                         }
 
                         val isUp = change >= 0
@@ -68,10 +71,10 @@ object MarketCheck {
                         val rowColor = if (isUp) colorUp else colorDown
                         val iconRes = if (isUp) R.drawable.ic_trending_up else R.drawable.ic_trending_down
 
-                        val currencySym = getCurrencySymbol(guessCurrencyFromSymbol(stock.symbol))
+                        val currencySym = getCurrencySymbol(guessCurrencyFromSymbol(symbol))
 
                         val lineBuilder = SpannableStringBuilder()
-                        val prefix = String.format(Locale.US, "%-8s %s%.2f   ", stock.symbol, currencySym, price)
+                        val prefix = String.format(Locale.US, "%-8s %s%.2f   ", symbol, currencySym, price)
                         lineBuilder.append(prefix)
 
                         val iconStart = lineBuilder.length
@@ -100,7 +103,7 @@ object MarketCheck {
 
                         // Advanced triggers
                         val gson = com.google.gson.Gson()
-                        val cacheKey = "DEEP_${stock.symbol}"
+                        val cacheKey = "DEEP_$symbol"
                         val cachedAnalysis = analysisCacheDao.getAnalysisCache(cacheKey)
                         val analysis: com.apexinvest.app.api.models.DeepAnalysisResponse? = cachedAnalysis?.let { 
                             gson.fromJson(it.dataJson, com.apexinvest.app.api.models.DeepAnalysisResponse::class.java) 
@@ -119,10 +122,10 @@ object MarketCheck {
                                     if (detail.dayHigh > 0 && detail.dayLow > 0) {
                                         val currentVol: Double = candles.lastOrNull()?.volume?.toDouble() ?: 0.0
                                         if (avgVol > 0.0 && currentVol > (avgVol * 2.0)) {
-                                            notificationService.sendVolumeSpikeAlert(stock.symbol, currentVol / avgVol)
+                                            notificationService.sendVolumeSpikeAlert(symbol, currentVol / avgVol)
                                         }
                                     }
-                                } catch (e: Exception) { Log.e("MarketCheck", "Vol check failed for ${stock.symbol}", e) }
+                                } catch (e: Exception) { Log.e("MarketCheck", "Vol check failed for $symbol", e) }
                             }
 
                             // 2. Momentum Shift (RSI/MACD)
@@ -130,14 +133,14 @@ object MarketCheck {
                             val latestHist = histData.lastOrNull()
                             latestHist?.let { hist ->
                                 when {
-                                    (hist.rsi14 ?: 0.0) > 70.0 -> notificationService.sendMomentumAlert(stock.symbol, "RSI", "Overbought (High Risk)")
-                                    (hist.rsi14 ?: 0.0) < 30.0 -> notificationService.sendMomentumAlert(stock.symbol, "RSI", "Oversold (Opportunity)")
+                                    (hist.rsi14 ?: 0.0) > 70.0 -> notificationService.sendMomentumAlert(symbol, "RSI", "Overbought (High Risk)")
+                                    (hist.rsi14 ?: 0.0) < 30.0 -> notificationService.sendMomentumAlert(symbol, "RSI", "Oversold (Opportunity)")
                                 }
                                 val macdVal = hist.macd
                                 val macdSignalVal = hist.macdSignal
                                 if (macdVal != null && macdSignalVal != null) {
                                     if (macdVal > macdSignalVal && (macdVal - macdSignalVal) < 0.1) {
-                                        notificationService.sendMomentumAlert(stock.symbol, "MACD", "Bullish Crossover")
+                                        notificationService.sendMomentumAlert(symbol, "MACD", "Bullish Crossover")
                                     }
                                 }
                             }
@@ -146,19 +149,19 @@ object MarketCheck {
                             val forecast = res.monteCarloForecast
                             forecast.lastOrNull()?.let { mc ->
                                 when {
-                                    price >= mc.bullCase90th -> notificationService.sendForecastAlert(stock.symbol, "Bull", mc.bullCase90th)
-                                    price <= mc.bearCase10th -> notificationService.sendForecastAlert(stock.symbol, "Bear", mc.bearCase10th)
+                                    price >= mc.bullCase90th -> notificationService.sendForecastAlert(symbol, "Bull", mc.bullCase90th)
+                                    price <= mc.bearCase10th -> notificationService.sendForecastAlert(symbol, "Bear", mc.bearCase10th)
                                 }
                             }
 
                             // 4. Fundamental Health Change
                             if (res.financialHealthScore.contains("Distress", true)) {
-                                notificationService.sendHealthAlert(stock.symbol, "Healthy/Neutral", "Distress")
+                                notificationService.sendHealthAlert(symbol, "Healthy/Neutral", "Distress")
                             }
                         }
                     }
                 } catch (e: Exception) {
-                    Log.e("MarketCheck", "Error ${stock.symbol}", e)
+                    Log.e("MarketCheck", "Error $symbol", e)
                 }
             }
 
@@ -200,11 +203,17 @@ object MarketCheck {
                     )
                 )
 
-                // Portfolio Milestone check
-                if (avgChange > 2.0) {
-                    notificationService.sendMilestoneAlert("surged by over 2% today!")
-                } else if (avgChange < -2.0) {
-                    notificationService.sendMilestoneAlert("is facing some market headwinds today.")
+                // Portfolio Milestone / Market Alert check
+                if (avgChange >= 2.0) {
+                    notificationService.sendMilestoneAlert(
+                        "Portfolio Surge! 🚀",
+                        "Great news! Your portfolio surged by ${String.format(Locale.US, "%.2f%%", avgChange)} today."
+                    )
+                } else if (avgChange <= -2.0) {
+                    notificationService.sendMilestoneAlert(
+                        "Market Headwinds 📉",
+                        "Your portfolio experienced market headwinds today, down ${String.format(Locale.US, "%.2f%%", abs(avgChange))}."
+                    )
                 }
             }
 

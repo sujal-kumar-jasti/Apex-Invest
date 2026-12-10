@@ -187,6 +187,7 @@ fun AIInvestmentIdeasScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .then(
                 if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
@@ -279,7 +280,7 @@ fun AIInvestmentIdeasScreen(
                                 value = themeInput,
                                 onValueChange = { themeInput = it },
                                 placeholder = { Text("Search Theme (e.g., Green Tech, AI)", color = Color.Gray) },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                                 shape = FocusButtonShape,
                                 trailingIcon = {
                                     IconButton(
@@ -348,7 +349,7 @@ fun AiResultsList(state: AiUiState, introText: String, isDark: Boolean, onNaviga
             is AiUiState.Error -> ErrorView(state.message, onRetry)
             is AiUiState.Success -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 140.dp),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 140.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {

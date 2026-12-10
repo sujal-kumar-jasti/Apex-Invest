@@ -237,10 +237,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setupWorkers() {
-        val req = PeriodicWorkRequestBuilder<MarketUpdateWorker>(30, TimeUnit.MINUTES, 5, TimeUnit.MINUTES)
+        val req = PeriodicWorkRequestBuilder<MarketUpdateWorker>(15, TimeUnit.MINUTES)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork("PeriodicMarketCheck", ExistingPeriodicWorkPolicy.UPDATE, req)
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork("PeriodicMarketCheck", ExistingPeriodicWorkPolicy.KEEP, req)
     }
 }
 

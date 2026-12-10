@@ -76,10 +76,7 @@ class FinancialNotificationService(
         sendNotification(title, message, "Health", symbol, "apexinvest://analysis/$symbol")
     }
 
-    suspend fun sendMilestoneAlert(milestone: String) {
-        val title = "Portfolio Milestone! 🎉"
-        val message = "Congratulations! Your portfolio just $milestone"
-        
+    suspend fun sendMilestoneAlert(title: String, message: String) {
         sendNotification(title, message, "Milestone", null, "apexinvest://portfolio")
     }
 

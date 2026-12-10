@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -114,6 +115,7 @@ fun AuthScreen(
     var otpCode by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var successMessage by remember { mutableStateOf<String?>(null) }
 
     var nameError by remember { mutableStateOf(false) }
     var emailError by remember { mutableStateOf(false) }
@@ -159,22 +161,44 @@ fun AuthScreen(
 
     LaunchedEffect(authState) {
         when (authState) {
-            is AuthState.LoggedIn -> errorMessage = null
+            is AuthState.LoggedIn -> {
+                errorMessage = null
+                successMessage = null
+            }
             is AuthState.OtpVerificationRequired -> {
                 errorMessage = null
+                successMessage = null
                 currentStep = ScreenStep.VERIFY_REGISTRATION_OTP
                 timerSeconds = 60
                 isTimerRunning = true
             }
             is AuthState.PasswordResetRequired -> {
                 errorMessage = null
+                successMessage = null
                 currentStep = ScreenStep.VERIFY_RESET_OTP
                 timerSeconds = 60
                 isTimerRunning = true
             }
-            is AuthState.Error -> errorMessage = (authState as AuthState.Error).message
-            is AuthState.LoggedOut -> errorMessage = null
-            else -> errorMessage = null
+            is AuthState.SuccessMessage -> {
+                successMessage = (authState as AuthState.SuccessMessage).message
+                errorMessage = null
+                otpCode = ""
+                newPassword = ""
+                // Automatically navigate back to Login/Signup start
+                currentStep = if (initialIsLogin) ScreenStep.LOGIN else ScreenStep.SIGNUP
+            }
+            is AuthState.Error -> {
+                errorMessage = (authState as AuthState.Error).message
+                successMessage = null
+            }
+            is AuthState.LoggedOut -> {
+                errorMessage = null
+                successMessage = null
+            }
+            else -> {
+                errorMessage = null
+                successMessage = null
+            }
         }
     }
 
@@ -243,6 +267,7 @@ fun AuthScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -252,7 +277,7 @@ fun AuthScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 32.dp),
+                .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Top
         ) {
@@ -271,6 +296,7 @@ fun AuthScreen(
 
                 Spacer(Modifier.height(32.dp))
                 ErrorDisplaySection(errorMessage) { authViewModel.clearError() }
+                SuccessDisplaySection(successMessage) { authViewModel.clearError() }
 
                 AnimatedContent(
                     targetState = currentStep,
@@ -488,6 +514,33 @@ fun ErrorDisplaySection(message: String?, onTimeout: () -> Unit) {
                 Icon(Icons.Default.Info, null, tint = appColors.trendRed, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(message ?: "", color = appColors.trendRed, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun SuccessDisplaySection(message: String?, onTimeout: () -> Unit) {
+    val appColors = LocalAppColors.current
+    LaunchedEffect(message) {
+        if (message != null) {
+            delay(5000L.milliseconds)
+            onTimeout()
+        }
+    }
+    AnimatedVisibility(visible = message != null, enter = expandVertically(), exit = shrinkVertically()) {
+        Box(
+            modifier = Modifier
+                .padding(bottom = 16.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(appColors.trendGreen.copy(alpha = 0.1f))
+                .border(1.dp, appColors.trendGreen.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+        ) {
+            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.CheckCircle, null, tint = appColors.trendGreen, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(message ?: "", color = appColors.trendGreen, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
         }
     }

@@ -104,8 +104,8 @@ dependencies {
     runtimeOnly(libs.kotlinx.coroutines.android)
     implementation(libs.tink.android)
     implementation(libs.androidx.constraintlayout)
-    implementation(libs.google.genai.kotlin)
     implementation(libs.vico.compose.m3)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.vico.compose)
     implementation(libs.compose.markdown)
     implementation(libs.androidx.glance.appwidget)
@@ -119,7 +119,6 @@ dependencies {
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(platform(libs.androidx.compose.bom.v20260101))
 
 }
 

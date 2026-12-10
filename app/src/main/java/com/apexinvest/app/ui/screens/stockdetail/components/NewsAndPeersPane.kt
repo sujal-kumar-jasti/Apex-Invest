@@ -32,38 +32,113 @@ import com.apexinvest.app.ui.theme.LocalAppColors
 import com.apexinvest.app.util.getCurrencySymbol
 
 @Composable
-fun NewsAndPeersPane(news: List<StockNews>, peers: List<SimilarStock>, currency: String, isDark: Boolean, onPeerClick: (String) -> Unit) {
+fun NewsAndPeersPane(
+    news: List<StockNews>,
+    peers: List<SimilarStock>,
+    currency: String,
+    isDark: Boolean,
+    onPeerClick: (String) -> Unit
+) {
     val appColors = LocalAppColors.current
+    val context = LocalContext.current
+
     if (peers.isNotEmpty()) {
-        GlassPaneCard("Similar Assets", isDark) {
+        GlassPaneCard(title = "Similar Assets", isDark = isDark) {
             peers.forEach { peer ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable { onPeerClick(peer.symbol) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text(peer.symbol, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Text(peer.name, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val sign = if (peer.changePercent > 0) "+" else ""
+                val priceText = "${getCurrencySymbol(currency)}${peer.price.fmt()}"
+                val changeText = "$sign${peer.changePercent.fmt()}%"
+                val changeColor = if (peer.changePercent >= 0) appColors.trendGreen else appColors.trendRed
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .clickable { onPeerClick(peer.symbol) },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = peer.symbol,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = peer.name,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("${getCurrencySymbol(currency)}${peer.price.fmt()}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("${if(peer.changePercent > 0) "+" else ""}${peer.changePercent.fmt()}%", color = if(peer.changePercent >= 0) appColors.trendGreen else appColors.trendRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = priceText,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = changeText,
+                            color = changeColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
-                HorizontalDivider(color = if(isDark) GlassBorderDark else GlassBorderLight)
+                HorizontalDivider(color = if (isDark) GlassBorderDark else GlassBorderLight)
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(16.dp))
     }
+
     if (news.isNotEmpty()) {
-        Text("Latest Headlines", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(bottom = 12.dp))
-        val context = LocalContext.current
+        Text(
+            text = "Latest Headlines",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
         news.forEach { article ->
-            Column(Modifier.fillMaxWidth().glassCard(isDark, RoundedCornerShape(16.dp)).clickable { article.link?.let { try { context.startActivity(Intent(Intent.ACTION_VIEW, it.toUri())) } catch (_: Exception) {} } }.padding(16.dp)) {
-                Text(article.publisher ?: "Market News", fontSize = 11.sp, color = BrandPurple, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text(article.title ?: "No Title", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(8.dp))
-                Text(article.published ?: "", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val articleLink = article.link
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassCard(isDark, RoundedCornerShape(16.dp))
+                    .clickable {
+                        if (!articleLink.isNullOrBlank()) {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, articleLink.toUri()))
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                    .padding(16.dp)
+            ) {
+                Text(
+                    text = article.publisher ?: "Market News",
+                    fontSize = 11.sp,
+                    color = BrandPurple,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = article.title ?: "No Title",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = article.published ?: "",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

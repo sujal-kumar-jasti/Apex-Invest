@@ -126,6 +126,7 @@ fun AnalyticsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .then(
                 if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
@@ -246,7 +247,7 @@ fun PortfolioHeroSection(
     val isPositive = displayGain >= 0
     val accentColor = if (isPositive) appColors.trendGreen else appColors.trendRed
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Text(if (isInteracting) "POINT VALUE" else "NET WORTH", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.sp)
         AppTickerText(value = displayValue, currencySymbol = currencySymbol, textStyle = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Black))
         Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -284,7 +285,7 @@ fun GlassPill(color: Color, icon: androidx.compose.ui.graphics.vector.ImageVecto
 fun PerformanceGrid(winRate: Double, topGainer: StockEntity?, topLoser: StockEntity?, isUsd: Boolean,
                     onNavigate: (String) -> Unit, isDark: Boolean) {
     val appColors = LocalAppColors.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(16.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp)) {
         Box(modifier = Modifier.weight(1f).height(130.dp).glassCard(isDark, RoundedCornerShape(24.dp))) {
             Column(Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -346,7 +347,7 @@ fun SectorRingChart(sectors: Map<String, Double>, isDark: Boolean) {
         Pair(calcSlices, calcLegend)
     }
 
-    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).glassCard(isDark, RoundedCornerShape(30.dp))) {
+    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).glassCard(isDark, RoundedCornerShape(24.dp))) {
         Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(110.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -399,7 +400,7 @@ fun PortfolioInfluenceMatrix(topDrivers: List<ImpactDriver>, hiddenCount: Int, i
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 12.dp)
             .glassCard(isDark, RoundedCornerShape(32.dp))
             .padding(24.dp)
     ) {

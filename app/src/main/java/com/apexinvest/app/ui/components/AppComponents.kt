@@ -131,5 +131,5 @@ fun AppSparkline(data: List<Double>, color: Color, modifier: Modifier = Modifier
 
 fun Modifier.glassCard(isDark: Boolean, shape: RoundedCornerShape = RoundedCornerShape(24.dp)) = this
     .clip(shape)
-    .background(if (isDark) Color(0xFF1E1E1E) else Color(0xFFF5F5F5))
-    .border(1.dp, if (isDark) Color(0xFF2C2C2C) else Color(0xFFEEEEEE), shape)
+    .background(if (isDark) Color(0xFF1B1B20) else Color.White)
+    .border(1.dp, if (isDark) Color(0x20FFFFFF) else Color(0xFFE2E8F0), shape)

@@ -1,28 +1,19 @@
 package com.apexinvest.app.ui.navigation
 
-import android.annotation.SuppressLint
-import android.graphics.drawable.GradientDrawable
 import android.util.Log
-import android.view.LayoutInflater
-import android.view.View
-import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,15 +23,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.toColorInt
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -52,14 +41,16 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.compose.ui.platform.LocalContext
-import com.apexinvest.app.R
+import com.apexinvest.app.MainActivity
 import com.apexinvest.app.ui.components.VoiceAssistantFAB
 import com.apexinvest.app.ui.screens.AIInvestmentIdeasScreen
 import com.apexinvest.app.ui.screens.AnalyticsScreen
 import com.apexinvest.app.ui.screens.AuthScreen
+import com.apexinvest.app.ui.screens.ChatAssistantScreen
+import com.apexinvest.app.ui.screens.ChatSettingsScreen
 import com.apexinvest.app.ui.screens.DashboardScreen
 import com.apexinvest.app.ui.screens.ExploreScreen
+import com.apexinvest.app.ui.screens.NotificationScreen
 import com.apexinvest.app.ui.screens.PortfolioScreen
 import com.apexinvest.app.ui.screens.PredictionScreen
 import com.apexinvest.app.ui.screens.ProfileScreen
@@ -68,6 +59,7 @@ import com.apexinvest.app.ui.screens.StockDetailScreen
 import com.apexinvest.app.ui.screens.TransactionHistory
 import com.apexinvest.app.ui.screens.WatchlistScreen
 import com.apexinvest.app.ui.theme.BrandPurple
+import com.apexinvest.app.ui.util.HyperOsMotion
 import com.apexinvest.app.util.AppAction
 import com.apexinvest.app.viewmodel.AuthState
 import com.apexinvest.app.viewmodel.AuthViewModel
@@ -317,165 +309,204 @@ fun AppNavigation(
             navController = navController,
             startDestination = startDestination,
             modifier = modifier,
-            enterTransition ={ fadeIn(animationSpec = tween(150, easing = FastOutSlowInEasing)) },
-            exitTransition = { fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing)) },
-            popEnterTransition = { fadeIn(animationSpec = tween(150, easing = FastOutSlowInEasing)) },
-            popExitTransition = { fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing)) }
-        ){
+            enterTransition = { HyperOsMotion.enterTransition },
+            exitTransition = { HyperOsMotion.exitTransition },
+            popEnterTransition = { HyperOsMotion.popEnterTransition },
+            popExitTransition = { HyperOsMotion.popExitTransition }
+        ) {
             composable(Screen.Splash.route) {
-                val isStartupComplete by portfolioViewModel.isStartupComplete.collectAsState()
-                SplashScreen(
-                    isConnected = isConnected,
-                    isStartupComplete = isStartupComplete,
-                    onTasksFinished = {
-                        if (authState is AuthState.LoggedIn) {
-                            navController.navigate(Screen.Main.route) { popUpTo(0) { inclusive = true } }
-                            val pending = com.apexinvest.app.MainActivity.pendingDeepLink.value
-                            if (pending != null) {
-                                when {
-                                    pending == "watchlist" -> navController.navigate(Screen.Watchlist.route) { launchSingleTop = true }
-                                    pending == "predictions" -> navController.navigate(Screen.Predictions.createRoute(null)) { launchSingleTop = true }
-                                    pending.startsWith("analysis:") -> {
-                                        val sym = pending.substringAfter(":")
-                                        navController.navigate(Screen.Predictions.createRoute(sym)) { launchSingleTop = true }
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    val isStartupComplete by portfolioViewModel.isStartupComplete.collectAsState()
+                    SplashScreen(
+                        isConnected = isConnected,
+                        isStartupComplete = isStartupComplete,
+                        onTasksFinished = {
+                            if (authState is AuthState.LoggedIn) {
+                                navController.navigate(Screen.Main.route) { popUpTo(0) { inclusive = true } }
+                                val pending = MainActivity.pendingDeepLink.value
+                                if (pending != null) {
+                                    when {
+                                        pending == "watchlist" -> navController.navigate(Screen.Watchlist.route) { launchSingleTop = true }
+                                        pending == "predictions" -> navController.navigate(Screen.Predictions.createRoute(null)) { launchSingleTop = true }
+                                        pending.startsWith("analysis:") -> {
+                                            val sym = pending.substringAfter(":")
+                                            navController.navigate(Screen.Predictions.createRoute(sym)) { launchSingleTop = true }
+                                        }
                                     }
+                                    MainActivity.pendingDeepLink.value = null
                                 }
-                                com.apexinvest.app.MainActivity.pendingDeepLink.value = null
+                            } else {
+                                navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
                             }
-                        } else {
-                            navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
                         }
-                    }
-                )
+                    )
+                }
             }
 
-            composable(Screen.Login.route) { 
-                AuthScreen(
-                    initialIsLogin = true, 
-                    onNavigateToSignUp = { 
-                        authViewModel.clearError()
-                        authViewModel.resetAuthState()
-                        safeNavigate(Screen.SignUp.route) 
-                    }, 
-                    onNavigateToLogin = { 
-                        authViewModel.clearError()
-                        authViewModel.resetAuthState()
-                        safeNavigate(Screen.Login.route) 
-                    }, 
-                    onGoogleSignInClick = onGoogleSignInClick, 
-                    authViewModel = authViewModel, 
-                    isConnected = isConnected
-                ) 
+            composable(Screen.Login.route) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    AuthScreen(
+                        initialIsLogin = true, 
+                        onNavigateToSignUp = { 
+                            authViewModel.clearError()
+                            authViewModel.resetAuthState()
+                            safeNavigate(Screen.SignUp.route) 
+                        }, 
+                        onNavigateToLogin = { 
+                            authViewModel.clearError()
+                            authViewModel.resetAuthState()
+                            safeNavigate(Screen.Login.route) 
+                        }, 
+                        onGoogleSignInClick = onGoogleSignInClick, 
+                        authViewModel = authViewModel, 
+                        isConnected = isConnected
+                    )
+                }
             }
-            composable(Screen.SignUp.route) { 
-                AuthScreen(
-                    initialIsLogin = false, 
-                    onNavigateToSignUp = { 
-                        authViewModel.clearError()
-                        authViewModel.resetAuthState()
-                        safeNavigate(Screen.SignUp.route) 
-                    }, 
-                    onNavigateToLogin = { 
-                        authViewModel.clearError()
-                        authViewModel.resetAuthState()
-                        safeNavigate(Screen.Login.route) 
-                    }, 
-                    onGoogleSignInClick = onGoogleSignInClick, 
-                    authViewModel = authViewModel, 
-                    isConnected = isConnected
-                ) 
+            composable(Screen.SignUp.route) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    AuthScreen(
+                        initialIsLogin = false, 
+                        onNavigateToSignUp = { 
+                            authViewModel.clearError()
+                            authViewModel.resetAuthState()
+                            safeNavigate(Screen.SignUp.route) 
+                        }, 
+                        onNavigateToLogin = { 
+                            authViewModel.clearError()
+                            authViewModel.resetAuthState()
+                            safeNavigate(Screen.Login.route) 
+                        }, 
+                        onGoogleSignInClick = onGoogleSignInClick, 
+                        authViewModel = authViewModel, 
+                        isConnected = isConnected
+                    )
+                }
             }
 
             composable(Screen.Main.route) {
-                MainScreen(
-                    authViewModel = authViewModel,
-                    portfolioViewModel = portfolioViewModel,
-                    exploreViewModel = exploreViewModel,
-                    predictionViewModel = predictionViewModel,
-                    chatViewModel = chatViewModel,
-                    globalNavigate = safeNavigate,
-                    isConnected = isConnected,
-                    isAppThemeDark = isAppThemeDark
-                )
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    MainScreen(
+                        authViewModel = authViewModel,
+                        portfolioViewModel = portfolioViewModel,
+                        exploreViewModel = exploreViewModel,
+                        predictionViewModel = predictionViewModel,
+                        chatViewModel = chatViewModel,
+                        globalNavigate = safeNavigate,
+                        isConnected = isConnected,
+                        isAppThemeDark = isAppThemeDark
+                    )
+                }
             }
             composable(Screen.ChatAssistant.route) {
-            com.apexinvest.app.ui.screens.ChatAssistantScreen(
-                viewModel = chatViewModel,
-                onBack = safePopBack,
-                onNavigateToSettings = { navController.navigate(Screen.ChatSettings.route) }
-            )
-        }
-        composable(Screen.ChatSettings.route) {
-            com.apexinvest.app.ui.screens.ChatSettingsScreen(
-                viewModel = chatViewModel,
-                sessionManager = portfolioViewModel.sessionManager,
-                onBack = safePopBack
-            )
-        }
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    ChatAssistantScreen(
+                        viewModel = chatViewModel,
+                        onBack = safePopBack,
+                        onNavigateToSettings = { navController.navigate(Screen.ChatSettings.route) }
+                    )
+                }
+            }
+            composable(Screen.ChatSettings.route) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    ChatSettingsScreen(
+                        viewModel = chatViewModel,
+                        sessionManager = portfolioViewModel.sessionManager,
+                        onBack = safePopBack
+                    )
+                }
+            }
             composable(
                 Screen.Portfolio.route,
                 arguments = listOf(navArgument("action") { type = NavType.StringType; nullable = true })
             ) { backStackEntry ->
-                val action = backStackEntry.arguments?.getString("action")
-                PortfolioScreen(
-                    portfolioViewModel = portfolioViewModel,
-                    onBack = safePopBack,
-                    onNavigate = safeNavigate,
-                    action = action,
-                    isConnected = isConnected
-                )
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    val action = backStackEntry.arguments?.getString("action")
+                    PortfolioScreen(
+                        portfolioViewModel = portfolioViewModel,
+                        onBack = safePopBack,
+                        onNavigate = safeNavigate,
+                        action = action,
+                        isConnected = isConnected
+                    )
+                }
             }
 
-            composable(Screen.Watchlist.route)
-            { WatchlistScreen(portfolioViewModel,
-                safePopBack,
-                safeNavigate,
-                isConnected) }
+            composable(Screen.Watchlist.route) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    WatchlistScreen(
+                        portfolioViewModel,
+                        safePopBack,
+                        safeNavigate,
+                        isConnected
+                    )
+                }
+            }
 
             composable(Screen.Profile.route) {
-                ProfileScreen(
-                    authViewModel = authViewModel,
-                    portfolioViewModel = portfolioViewModel,
-                    predictionViewModel = predictionViewModel,
-                    exploreViewModel = exploreViewModel,
-                    onNavigateToLogin = { navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } } },
-                    isConnected = isConnected,
-                )
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    ProfileScreen(
+                        authViewModel = authViewModel,
+                        portfolioViewModel = portfolioViewModel,
+                        predictionViewModel = predictionViewModel,
+                        exploreViewModel = exploreViewModel,
+                        onNavigateToLogin = { navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } } },
+                        isConnected = isConnected,
+                    )
+                }
             }
             composable(Screen.StockDetail.route, arguments = listOf(navArgument("symbol") { type = NavType.StringType }, navArgument("currency") { type = NavType.StringType })) { backStackEntry ->
-                val symbol = backStackEntry.arguments?.getString("symbol") ?: "UNKNOWN"
-                val currency = backStackEntry.arguments?.getString("currency") ?: ""
-                val stockDetailViewModel: StockDetailViewModel = viewModel(factory = viewModelProviderFactory)
-                StockDetailScreen(
-                    symbol = symbol,
-                    passedCurrency = currency,
-                    portfolioViewModel = portfolioViewModel,
-                    stockDetailViewModel = stockDetailViewModel,
-                    onBack = safePopBack,
-                    onNavigate = safeNavigate,
-                    isConnected = isConnected
-                )
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    val symbol = backStackEntry.arguments?.getString("symbol") ?: "UNKNOWN"
+                    val currency = backStackEntry.arguments?.getString("currency") ?: ""
+                    val stockDetailViewModel: StockDetailViewModel = viewModel(factory = viewModelProviderFactory)
+                    StockDetailScreen(
+                        symbol = symbol,
+                        passedCurrency = currency,
+                        portfolioViewModel = portfolioViewModel,
+                        stockDetailViewModel = stockDetailViewModel,
+                        onBack = safePopBack,
+                        onNavigate = safeNavigate,
+                        isConnected = isConnected
+                    )
+                }
             }
-            composable(Screen.InvestmentIdeas.route) { AIInvestmentIdeasScreen(portfolioViewModel, safePopBack, { safeNavigate(it) }, true, isConnected, chatViewModel) }
+            composable(Screen.InvestmentIdeas.route) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    AIInvestmentIdeasScreen(portfolioViewModel, safePopBack, { safeNavigate(it) }, true, isConnected, chatViewModel)
+                }
+            }
             composable(
                 Screen.Predictions.route,
                 arguments = listOf(navArgument("symbol") { type = NavType.StringType; nullable = true })
             ) { backStackEntry ->
-                val symbol = backStackEntry.arguments?.getString("symbol")
-                PredictionScreen(
-                    portfolioViewModel, 
-                    predictionViewModel, 
-                    onBack = safePopBack,
-                    onNavigateToPortfolio = { safeNavigate(Screen.Portfolio.createRoute("OPEN_TRADE")) },
-                    isConnected = isConnected,
-                    chatViewModel = chatViewModel,
-                    initialSymbol = symbol
-                ) 
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    val symbol = backStackEntry.arguments?.getString("symbol")
+                    PredictionScreen(
+                        portfolioViewModel, 
+                        predictionViewModel, 
+                        onBack = safePopBack,
+                        onNavigateToPortfolio = { safeNavigate(Screen.Portfolio.createRoute("OPEN_TRADE")) },
+                        isConnected = isConnected,
+                        chatViewModel = chatViewModel,
+                        initialSymbol = symbol
+                    )
+                }
             }
-            composable(Screen.Analytics.route) { AnalyticsScreen(portfolioViewModel, { safeNavigate(it) }, safePopBack, isConnected) }
-            composable(Screen.TransactionHistory.route) { TransactionHistory(portfolioViewModel, safePopBack, isConnected) }
+            composable(Screen.Analytics.route) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    AnalyticsScreen(portfolioViewModel, { safeNavigate(it) }, safePopBack, isConnected)
+                }
+            }
+            composable(Screen.TransactionHistory.route) {
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    TransactionHistory(portfolioViewModel, safePopBack, isConnected)
+                }
+            }
             composable(Screen.Notifications.route) {
-                com.apexinvest.app.ui.screens.NotificationScreen(portfolioViewModel, safePopBack, isConnected)
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    NotificationScreen(portfolioViewModel, safePopBack, isConnected)
+                }
             }
         }
 
@@ -484,10 +515,9 @@ fun AppNavigation(
         val isSplash = currentGlobalRoute == Screen.Splash.route
         if (currentGlobalRoute != Screen.ChatAssistant.route && !isSplash && !isAuthScreen) {
             val bottomPadding = when {
-                currentGlobalRoute == Screen.Main.route -> 125.dp
-                currentGlobalRoute?.startsWith("stock_detail") == true -> 140.dp
-                currentGlobalRoute?.startsWith("predictions_screen") == true -> 140.dp
-                else -> 32.dp
+                currentGlobalRoute == Screen.Main.route -> 105.dp
+                currentGlobalRoute?.startsWith("stock_detail") == true -> 90.dp
+                else -> 28.dp
             }
             VoiceAssistantFAB(
                 viewModel = chatViewModel,
@@ -571,22 +601,22 @@ fun MainScreen(
             enterTransition = {
                 val targetIndex = getTabIndex(targetState.destination.route)
                 val currentIndex = getTabIndex(initialState.destination.route)
-                val direction = if (targetIndex > currentIndex) AnimatedContentTransitionScope.SlideDirection.Left
+                val direction = if (targetIndex >= currentIndex) AnimatedContentTransitionScope.SlideDirection.Left
                 else AnimatedContentTransitionScope.SlideDirection.Right
-                slideIntoContainer(direction, tween(300, easing = FastOutSlowInEasing))
+                slideIntoContainer(direction, tween(350, easing = HyperOsMotion.Easing)) + fadeIn(tween(250))
             },
             exitTransition = {
                 val targetIndex = getTabIndex(targetState.destination.route)
                 val currentIndex = getTabIndex(initialState.destination.route)
-                val direction = if (targetIndex > currentIndex) AnimatedContentTransitionScope.SlideDirection.Left
+                val direction = if (targetIndex >= currentIndex) AnimatedContentTransitionScope.SlideDirection.Left
                 else AnimatedContentTransitionScope.SlideDirection.Right
-                slideOutOfContainer(direction, tween(300, easing = FastOutSlowInEasing))
+                slideOutOfContainer(direction, tween(350, easing = HyperOsMotion.Easing)) + fadeOut(tween(250))
             },
             popEnterTransition = {
-                slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(300))
+                slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(350, easing = HyperOsMotion.Easing)) + fadeIn(tween(250))
             },
             popExitTransition = {
-                slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(300))
+                slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(350, easing = HyperOsMotion.Easing)) + fadeOut(tween(250))
             }
         ) {
             composable(TAB_HOME) {
@@ -636,9 +666,9 @@ fun MainScreen(
             }
         }
 
-        XmlBottomNavigationBar(
+        HyperOsBottomBar(
             currentRoute = currentRoute,
-            isBarThemeDark = isAppThemeDark,
+            isDark = isAppThemeDark,
             modifier = Modifier.align(Alignment.BottomCenter),
             onItemSelected = navigateToBottomTab
         )
@@ -653,112 +683,4 @@ private fun getTabIndex(route: String?): Int {
         TAB_PROFILE -> 3
         else -> 0
     }
-}
-
-@SuppressLint("InflateParams")
-@Composable
-private fun XmlBottomNavigationBar(
-    currentRoute: String,
-    isBarThemeDark: Boolean,
-    modifier: Modifier = Modifier,
-    onItemSelected: (String) -> Unit
-) {
-    val darkState = rememberUpdatedState(isBarThemeDark)
-
-    AndroidView(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(bottom = 24.dp)
-            .padding(horizontal = 24.dp)
-            .height(89.dp),
-        factory = { context ->
-            LayoutInflater.from(context).inflate(R.layout.bottom_nav_telegram, null, false)
-        },
-        update = { view ->
-            view.findViewById<FrameLayout>(R.id.tab_home).setOnClickListener { onItemSelected(TAB_HOME) }
-            view.findViewById<FrameLayout>(R.id.tab_explore).setOnClickListener { onItemSelected(TAB_EXPLORE) }
-            view.findViewById<FrameLayout>(R.id.tab_ideas).setOnClickListener { onItemSelected(TAB_IDEAS) }
-            view.findViewById<FrameLayout>(R.id.tab_profile).setOnClickListener { onItemSelected(TAB_PROFILE) }
-
-            val isDark = darkState.value
-
-            val purpleColor = if (isDark) "#BFABFF".toColorInt() else "#512DA8".toColorInt()
-            val unselectedColor = if (isDark) "#C8CCD5".toColorInt() else "#545454".toColorInt()
-
-            val purpleGradientTop = if (isDark)
-                android.graphics.Color.rgb(38, 37, 42) // Dark grey-purple
-                else
-                android.graphics.Color.rgb(240, 238, 245) // Light purple-grey
-
-            val barBgColor = if (isDark)
-                android.graphics.Color.rgb(35, 35, 37) // Darkened fill color
-                else
-                android.graphics.Color.rgb(245, 245, 247) // Lightened fill color
-
-            val barBorderColor = if (isDark)
-                android.graphics.Color.argb(80, 255, 255, 255) // Darkened border
-                else
-                android.graphics.Color.argb(30, 0, 0, 0) // Lightened border
-
-            val activePillColor = if (isDark) "#339E86FF".toColorInt() else "#20673AB7".toColorInt()
-
-            val density = view.context.resources.displayMetrics.density
-            val pillRadius = 100f * density
-
-            view.background = null
-
-            val mainPill = view.findViewById<LinearLayout>(R.id.main_nav_pill)
-            val sideBadge = view.findViewById<FrameLayout>(R.id.tab_profile)
-
-            val mainBarDrawable = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(purpleGradientTop, barBgColor)
-            ).apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = pillRadius
-                setStroke((1.5f * density).toInt(), barBorderColor)
-            }
-            mainPill.background = mainBarDrawable
-
-            sideBadge.background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(purpleGradientTop, barBgColor)
-            ).apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = pillRadius
-                setStroke((1.5f * density).toInt(), barBorderColor)
-            }
-
-            val selectionPillDrawable = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = pillRadius
-                setColor(activePillColor)
-            }
-
-            // textId is nullable
-            fun updateTab(tabId: String, bgId: Int, iconId: Int, textId: Int?) {
-                val isSelected = currentRoute == tabId
-
-                val bgView = view.findViewById<View>(bgId)
-                bgView.background = selectionPillDrawable
-                bgView.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
-
-                view.findViewById<ImageView>(iconId).setColorFilter(if (isSelected) purpleColor else unselectedColor)
-
-                // Only update text if textId is provided
-                if (textId != null) {
-                    val textView = view.findViewById<TextView>(textId)
-                    textView.setTextColor(if (isSelected) purpleColor else unselectedColor)
-                    textView.setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                }
-            }
-
-            updateTab(TAB_HOME, R.id.bg_home, R.id.icon_home, R.id.text_home)
-            updateTab(TAB_EXPLORE, R.id.bg_explore, R.id.icon_explore, R.id.text_explore)
-            updateTab(TAB_IDEAS, R.id.bg_ideas, R.id.icon_ideas, R.id.text_ideas)
-
-            // Profile tab logic
-            updateTab(TAB_PROFILE, R.id.bg_profile, R.id.icon_profile, null)
-        }
-    )
 }

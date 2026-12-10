@@ -27,6 +27,30 @@ GOOGLE_WEB_CLIENT_ID=YOUR_GOOGLE_CLIENT_ID_HERE
 
 Replace `YOUR_CHAT_API_KEY_HERE` and `YOUR_GOOGLE_CLIENT_ID_HERE` with your actual credentials.
 
+### Google Sign-In Setup (Credential Manager)
+
+To prevent `[28444] Developer console is not set up correctly` errors:
+
+1. **OAuth 2.0 Web Client ID**:
+   - In Google Cloud Console (or Firebase), create an **OAuth 2.0 Web Application Client ID**.
+   - Copy the Client ID string into `local.properties` as `GOOGLE_WEB_CLIENT_ID`.
+
+2. **OAuth 2.0 Android Client ID**:
+   - In Google Cloud Console, create an **OAuth 2.0 Android Client ID** in the same project.
+   - Set **Package name**: `com.apexinvest.app`
+   - Set **SHA-1 certificate fingerprint**: Add the SHA-1 of your debug keystore.
+   - To obtain your local SHA-1 fingerprint, run:
+     ```bash
+     ./gradlew signingReport
+     ```
+     Or using `keytool`:
+     ```powershell
+     & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -list -v -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey -storepass android -keypass android
+     ```
+
+3. **OAuth Consent Screen**:
+   - Ensure OAuth consent screen is configured. If published status is "Testing", add your Google Account to Test Users.
+
 ## 3. Distributed Backend Architecture
 
 Apex Invest relies on a complex network of backend services. All endpoints are centralized in `com.apexinvest.app.data.AppContainer`.

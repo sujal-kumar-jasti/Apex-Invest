@@ -105,6 +105,7 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
 
     fun submitOtp(otp: String, pass: String?) = viewModelScope.launch {
         val currentState = _authState.value
+        val cleanOtp = otp.trim()
 
         // Unpack the real state if the user is currently looking at an Error message
         val actualState = if (currentState is AuthState.Error) currentState.lastState else currentState
@@ -112,13 +113,15 @@ class AuthViewModel(private val authRepository: AuthRepository) : ViewModel() {
         _authState.value = AuthState.Loading
 
         if (actualState is AuthState.OtpVerificationRequired) {
-            authRepository.verifyOtp(actualState.email, actualState.password, otp, actualState.name).fold(
+            authRepository.verifyOtp(actualState.email, actualState.password, cleanOtp, actualState.name).fold(
                 onSuccess = { _authState.value = AuthState.LoggedIn },
                 onFailure = { _authState.value = AuthState.Error(it.message ?: "Verification failed", actualState) }
             )
         } else if (actualState is AuthState.PasswordResetRequired) {
-            authRepository.finalizePasswordReset(actualState.email, otp, pass ?: "").fold(
-                onSuccess = { _authState.value = AuthState.LoggedOut },
+            authRepository.finalizePasswordReset(actualState.email, cleanOtp, pass ?: "").fold(
+                onSuccess = { 
+                    _authState.value = AuthState.SuccessMessage("Password reset successful! Please log in.", AuthState.LoggedOut) 
+                },
                 onFailure = { _authState.value = AuthState.Error(it.message ?: "Reset failed", actualState) }
             )
         } else {

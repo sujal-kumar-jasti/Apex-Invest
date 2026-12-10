@@ -178,9 +178,9 @@ fun DashboardScreen(
     val pullRefreshState = rememberPullToRefreshState()
     val showShimmer = !uiState.isHydrated || (portfolioList.isEmpty() && uiState.isLoading)
 
-    // Used for the glassy effect of the top bars so content scrolls behind them visually
-    val glassBg = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
-    val strokeColor = if (isDark) Color.White.copy(0.15f) else Color.Black.copy(0.1f)
+    // Solid opaque background for floating top bar so content doesn't show through
+    val solidNavBg = if (isDark) Color(0xFF1B1B20) else Color.White
+    val strokeColor = if (isDark) Color(0x30FFFFFF) else Color(0xFFE2E8F0)
 
     // Check if banner is visible
     val uiMessage by portfolioViewModel.uiMessage.collectAsStateWithLifecycle()
@@ -193,6 +193,7 @@ fun DashboardScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .background(meshBrush)
             .then(
                 if (isTopBannerVisible) Modifier.consumeWindowInsets(WindowInsets.statusBars)
@@ -361,13 +362,13 @@ fun DashboardScreen(
             }
         }
 
-        // Layer 2: Floating Top Nav
+        // Layer 2: Floating Top Nav (Solid background)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .then(if (isConnected) Modifier.statusBarsPadding() else Modifier)
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 12.dp)
                 .padding(top = 8.dp)
                 .padding(bottom = 24.dp)
                 .height(54.dp),
@@ -378,8 +379,8 @@ fun DashboardScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .shadow(elevation = if (isDark) 16.dp else 8.dp, shape = CircleShape, spotColor = BrandPurple.copy(0.2f))
-                    .background(glassBg, CircleShape) // Using glassy translucent background
+                    .shadow(elevation = if (isDark) 12.dp else 6.dp, shape = CircleShape, spotColor = BrandPurple.copy(0.2f))
+                    .background(solidNavBg, CircleShape)
                     .border(1.2.dp, strokeColor, CircleShape)
                     .clip(CircleShape)
                     .clickable { isSearchActive = true },
@@ -388,7 +389,7 @@ fun DashboardScreen(
                 Row(modifier = Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Search, null, Modifier.size(20.dp), tint = BrandPurple)
                     Spacer(Modifier.width(10.dp))
-                    Text("Search holdings...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                    Text("Search holdings...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
 
@@ -396,8 +397,8 @@ fun DashboardScreen(
             Box(
                 modifier = Modifier
                     .size(54.dp)
-                    .shadow(elevation = if (isDark) 16.dp else 8.dp, shape = CircleShape, spotColor = BrandPurple.copy(0.2f))
-                    .background(glassBg, CircleShape)
+                    .shadow(elevation = if (isDark) 12.dp else 6.dp, shape = CircleShape, spotColor = BrandPurple.copy(0.2f))
+                    .background(solidNavBg, CircleShape)
                     .border(1.2.dp, strokeColor, CircleShape)
                     .clip(CircleShape)
                     .clickable { portfolioViewModel.toggleCurrency() },
@@ -410,8 +411,8 @@ fun DashboardScreen(
             Box(
                 modifier = Modifier
                     .size(54.dp)
-                    .shadow(elevation = if (isDark) 16.dp else 8.dp, shape = CircleShape, spotColor = BrandPurple.copy(0.2f))
-                    .background(glassBg, CircleShape)
+                    .shadow(elevation = if (isDark) 12.dp else 6.dp, shape = CircleShape, spotColor = BrandPurple.copy(0.2f))
+                    .background(solidNavBg, CircleShape)
                     .border(1.2.dp, strokeColor, CircleShape)
                     .clip(CircleShape)
                     .clickable { onNavigate(Screen.Notifications.route) },
@@ -498,56 +499,51 @@ fun OptimizationHubCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .glassCard(isDark, RoundedCornerShape(24.dp))
-            .border(1.dp, BrandPurple.copy(alpha = 0.2f), RoundedCornerShape(24.dp))
-            .padding(20.dp)
+            .padding(horizontal = 12.dp)
+            .glassCard(isDark, RoundedCornerShape(20.dp))
+            .border(1.dp, BrandPurple.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+            .padding(14.dp)
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AutoAwesome, null, tint = BrandPurple, modifier = Modifier.size(18.dp))
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(BrandPurple.copy(0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.AutoAwesome, null, tint = BrandPurple, modifier = Modifier.size(16.dp))
+                }
                 Spacer(Modifier.width(10.dp))
-                Text("Optimization Hub", fontWeight = FontWeight.Black, fontSize = 15.sp)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDone) {
-                    Text("Dismiss", color = BrandPurple, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f)) {
+                    Text("Background Sync Optimization", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(
+                        "Configure settings for uninterrupted live price updates on home widgets.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = onDone, modifier = Modifier.height(32.dp)) {
+                    Text("Dismiss", color = BrandPurple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Text(
-                "Enable these to ensure your home screen widgets always show live prices 24/7.",
-                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
             
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Autostart Button
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OptimizationButton(
                     title = "Autostart",
                     isDone = isAutostartDone,
                     onClick = onFixAutostart,
                     modifier = Modifier.weight(1f)
                 )
-                
-                // Battery Button
                 OptimizationButton(
-                    title = "Unrestricted",
+                    title = "Battery Unrestricted",
                     isDone = isBatteryDone,
                     onClick = onFixBattery,
                     modifier = Modifier.weight(1f)
                 )
-            }
-            
-            if (isAutostartDone && isBatteryDone) {
-                Spacer(Modifier.height(16.dp))
-                TextButton(
-                    onClick = onDone,
-                    modifier = Modifier.fillMaxWidth().height(40.dp).background(BrandPurple.copy(0.1f), RoundedCornerShape(12.dp))
-                ) {
-                    Icon(Icons.Default.CheckCircle, null, tint = BrandPurple, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Everything look good! Setup Complete", color = BrandPurple, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                }
             }
         }
     }
@@ -556,12 +552,12 @@ fun OptimizationHubCard(
 @Composable
 fun OptimizationButton(title: String, isDone: Boolean, onClick: () -> Unit, modifier: Modifier) {
     Surface(
-        modifier = modifier.height(54.dp).clip(RoundedCornerShape(16.dp)).clickable { if(!isDone) onClick() },
-        color = if (isDone) BrandPurple.copy(0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(0.5f),
+        modifier = modifier.height(42.dp).clip(RoundedCornerShape(12.dp)).clickable { if(!isDone) onClick() },
+        color = if (isDone) BrandPurple.copy(0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(0.4f),
         border = androidx.compose.foundation.BorderStroke(1.dp, if (isDone) BrandPurple.copy(0.3f) else Color.Transparent)
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -569,10 +565,15 @@ fun OptimizationButton(title: String, isDone: Boolean, onClick: () -> Unit, modi
                 imageVector = if (isDone) Icons.Default.CheckCircle else Icons.Default.Settings,
                 contentDescription = null,
                 tint = if (isDone) BrandPurple else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
-            Spacer(Modifier.width(8.dp))
-            Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, color = if (isDone) BrandPurple else MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = title,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isDone) BrandPurple else MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
